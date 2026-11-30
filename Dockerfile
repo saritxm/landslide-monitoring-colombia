@@ -21,4 +21,4 @@ RUN pip install --no-cache-dir \
     pyyaml \
     numpy \
     rasterio==1.4.3 \
-    pyspark==3.5.3
+    pyspark==3.5.1
