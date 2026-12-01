@@ -1,6 +1,7 @@
 [
   "nasa_glc_20261121_064020.json",
   "nasa_lhasa_20261121_064020.json",
+  "nasa_lhasa_20261201_045318.json",
   "openmeteo_era5_2016_20261121_064048.json",
   "openmeteo_era5_2017_20261121_064048.json",
   "openmeteo_era5_2018_20261121_064048.json",
@@ -19,5 +20,7 @@
   "openmeteo_forecast_20261121_160004.json",
   "openmeteo_forecast_20261121_162646.json",
   "openmeteo_forecast_20261121_170005.json",
-  "openmeteo_forecast_20261121_172353.json"
+  "openmeteo_forecast_20261121_172353.json",
+  "openmeteo_forecast_20261201_045318.json",
+  "openmeteo_forecast_20261201_050005.json"
 ]
