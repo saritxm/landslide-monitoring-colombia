@@ -1,17 +1,23 @@
+% Compile from this folder with pdfLaTeX:
+%   python gold_numbers.py ../..   (refreshes numbers.tex from the latest Gold)
+%   pdflatex workshop_4_Report_Team_7.tex  (twice, for references)
 \documentclass[11pt, a4paper]{article}
 \usepackage{xurl}
 \usepackage{microtype}
 \let\oldtexttt\texttt
 \renewcommand{\texttt}[1]{{\sloppy\oldtexttt{\nolinkurl{#1}}}}
 \usepackage[a4paper, margin=2.2cm]{geometry}
-\usepackage{fontspec}
-\usepackage[english, bidi=basic, provide=*]{babel}
-\babelprovide[import, onchar=ids fonts]{english}
-\babelfont{rm}{Noto Sans}
-\babelfont{tt}{Noto Sans Mono}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{textcomp}
 \usepackage{amsmath, booktabs, tabularx, longtable, graphicx, float, enumitem, caption, fancyhdr, listings}
 \usepackage[table]{xcolor}
 \usepackage[hidelinks]{hyperref}
+\graphicspath{{../img/}}
+\input{numbers.tex}
 
 \definecolor{udblue}{RGB}{31,58,95}
 \definecolor{slatebg}{RGB}{248,250,252}
@@ -23,18 +29,13 @@
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
-\lstset{
-  basicstyle=\ttfamily\footnotesize,
-  breaklines=true,
-  frame=single,
-  backgroundcolor=\color{slatebg},
-  columns=fullflexible
-}
+\lstset{basicstyle=\ttfamily\footnotesize, breaklines=true, frame=single, backgroundcolor=\color{slatebg}, columns=fullflexible}
 
 \captionsetup{font=small, labelfont=bf}
 \setlist{itemsep=2pt, topsep=3pt}
 \renewcommand{\arraystretch}{1.18}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\gf}[1]{{\ttfamily\small #1}}
 
 \begin{document}
 \thispagestyle{empty}
@@ -50,152 +51,211 @@ Faculty of Engineering --- Computer \& Systems Engineering Program\\[0.3em]
 \textbf{Samuel Alberto Leal Saenz} --- Cod. 20231020072\\
 \textbf{Cristian Andres Gamez Nuñez} --- Cod. 20231020100\\
 \textbf{Sara Nicolle Martinez Moreno} --- Cod. 20231020116\\[0.5em]
-{\small GitHub Repository: \url{https://github.com/saritxm/landslide-monitoring-colombia.git} $\cdot$ Release Tag: \texttt{v1.0-workshop4}}\\
-November 2026
+{\small GitHub Repository: \url{https://github.com/saritxm/landslide-monitoring-colombia} $\cdot$ Release Tag: \texttt{v1.0-workshop4}}\\
+December 2026
 \end{center}
 
 \vspace{0.6em}
 
 \begin{abstract}
-This report documents the fourth and final phase of the rainfall-triggered landslide risk monitoring platform for Colombia. Completing the Medallion Architecture built across Workshops \#1--\#3, we verify end-to-end pipeline integration from raw multi-source ingestion (Bronze) and standardized preprocessing (Silver) through distributed PySpark aggregations (Gold) into two decoupled Plotly Dash web applications~\cite{dash}. Both applications read exclusively from the latest timestamped Gold Parquet artifacts via \texttt{pd.read\_parquet()}: (i) the \textbf{Data Governance \& Quality Observatory} (\texttt{localhost:8050}), serving technical platform engineers (user story US-06) with 138 data-quality KPI records across 47,449 Silver rows; and (ii) the \textbf{Andean Landslide Risk Monitor} (\texttt{localhost:8051}), serving operational emergency-management analysts at Colombia's UNGRD (user stories US-01 to US-04) with 1,789 analytical rows across 10 Andean monitoring points. In the latest pipeline run (\texttt{2026-11-21 12:23 UTC}), Pasto registers the highest Landslide Risk Index ($\text{LRI} = 0.51$, MEDIUM), driven by $107.2\text{ mm}$ of 5-day rainfall ($99\%$ of its November 90th percentile).
+This report documents the fourth and final phase of the rainfall-triggered landslide risk monitoring platform for Colombia. Completing the Medallion Architecture built in Workshops \#1--\#3, the full pipeline was executed end to end inside Docker with Apache Airflow: Bronze ingestion from four sources, Silver preprocessing triggered by a \texttt{FileSensor}, and Gold aggregation with PySpark. Two decoupled Plotly Dash applications~\cite{dash} read only the latest Gold Parquet files with \texttt{pd.read\_parquet()}: (i) the \textbf{Data Governance \& Quality Observatory} (\texttt{localhost:8050}, user story US-06), which evaluates \govRows{} KPI records over \silverRows{} Silver rows against explicit thresholds; and (ii) the \textbf{Andean Landslide Risk Monitor} (\texttt{localhost:8051}, US-01 to US-04), which turns \storyRows{} analytical rows into a plain-language situation summary for UNGRD analysts. In the final Gold run (\goldTime{} UTC, latest forecast \pollLabel), \topCity{} has the highest Landslide Risk Indicator (score \topScore, \topLevel), with \topPant{} mm of rain over five days, \topRatio\% of its December 90th percentile. Connecting the dashboards to real Gold outputs revealed five integration defects, including a five-hour time-zone shift and a misleading LHASA null rate; all were fixed in the Gold layer and are covered by automated tests.
 \end{abstract}
 
-\noindent\textbf{Keywords:} Plotly Dash, Medallion Architecture, Data Governance, Interactive Storytelling, Landslide Risk Indicator, PySpark, Apache Airflow, Colombia.
-
-\vspace{0.8em}
+\noindent\textbf{Keywords:} Plotly Dash, Medallion Architecture, Data Governance, Interactive Storytelling, Landslide Risk Indicator, PySpark, Apache Airflow, Docker, Colombia.
 
 \section{Executive Summary}
-Workshop \#4 bridges the analytical Gold layer implemented in Workshop \#3 with human decision-makers through two independent web applications built in Python using Plotly Dash and Dash Bootstrap Components~\cite{dbc}. Rather than merging technical auditing and operational hazard monitoring into a single interface, the presentation layer enforces strict separation of concerns across ports, visual encodings, and user narratives:
+Workshop \#4 connects the analytical Gold layer from Workshop \#3 to its two audiences through independent web applications built with Plotly Dash and Dash Bootstrap Components~\cite{dbc}. Technical auditing and operational hazard monitoring are kept apart, each with its own port, visual vocabulary and narrative:
 \begin{itemize}
-  \item \textbf{Governance Dashboard (\texttt{dashboard/governance\_app.py}, port \texttt{8050}):} Reads \texttt{datalake\_gold/governance\_20261121\_175940.parquet} (138 rows, 8 columns) and presents completeness, uniqueness, schema validity, statistical outlier flags, and ingestion SLA compliance to the data engineering team (US-06).
-  \item \textbf{Storytelling Dashboard (\texttt{dashboard/storytelling\_app.py}, port \texttt{8051}):} Reads \texttt{datalake\_gold/storytelling\_20261121\_175940.parquet} (1,789 rows, 11 columns) and guides UNGRD analysts (US-01 to US-04) from national alert overview to station-level hourly/daily precipitation diagnostics, multi-source hazard comparisons, and historical landslide patterns.
-  \item \textbf{Shared Presentation Utilities (\texttt{dashboard/utils.py}):} Centralizes Gold Parquet discovery (\texttt{load\_latest\_gold()}), an accessible Okabe-Ito colorblind-safe palette~\cite{okabe}, standardized headers with timestamps, and uniform figure styling with source annotations.
+  \item \textbf{Governance dashboard} (\texttt{governance\_app.py}, port 8050): reads \gf{\govFile} (\govRows{} rows) and shows completeness, uniqueness, validity, accuracy and timeliness for the data-engineering team (US-06). Every KPI carries its threshold and an \texttt{OK} / \texttt{ALERT} / \texttt{MONITOR} status computed in Gold.
+  \item \textbf{Storytelling dashboard} (\texttt{storytelling\_app.py}, port 8051): reads \gf{\storyFile} (\storyRows{} rows) and guides UNGRD analysts from a one-paragraph situation summary to the map, the risk history, station rainfall diagnostics and historical landslide patterns (US-01 to US-04).
+  \item \textbf{Shared utilities} (\texttt{dashboard/utils.py}): locate the newest Gold file (\texttt{load\_latest\_gold()}), define the colourblind-safe Okabe-Ito palette~\cite{okabe}, and apply one figure style (titles, units, legends and a source note naming the Gold file).
 \end{itemize}
 
-\section{Integration Adjustments \& End-to-End Verification}
-Before building the interactive callbacks, the full pipeline (\texttt{bronze\_ingestion\_dag} $\rightarrow$ \texttt{FileSensor} \texttt{silver\_processing\_dag} $\rightarrow$ \texttt{gold\_processing\_dag}) was verified end-to-end. While the PySpark Gold schema introduced in Workshop \#3 required no structural changes, connecting the Gold Parquet files to live Dash callbacks exposed four integration issues documented in Table~\ref{tab:integration}.
+\section{End-to-End Pipeline Execution}
+The final run was executed from a clean clone on a team member's Windows machine with Docker Desktop (\texttt{docker compose up -d}; Airflow 2.9.2, PostgreSQL 15, OpenJDK 17, PySpark 3.5.1). The DAGs ran in their natural order: \texttt{bronze\_ingestion\_dag} (hourly API and scraping polls) $\rightarrow$ \texttt{silver\_processing\_dag} (\texttt{FileSensor} on the Bronze \texttt{\_READY.flag}) $\rightarrow$ \texttt{gold\_processing\_dag} (\texttt{check\_silver\_inputs} $\rightarrow$ \texttt{build\_gold} $\rightarrow$ \texttt{validate\_gold}). Figures~\ref{fig:dags}--\ref{fig:silvergraph} show the Airflow evidence: four DAGs, no failed runs at capture time, three successful Gold runs and eight successful Silver runs. One Silver run appears as \emph{skipped} because its sensor found no new Bronze file. That is the expected behaviour of the sensor, not an error.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{airflow_dags.png}
+\caption{Airflow DAG list (\texttt{localhost:8080}) during the final run: the four DAGs active, 0 running and 0 failed.}\label{fig:dags}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{gold_grid.png}\hfill
+\includegraphics[width=0.49\textwidth]{silver_grid.png}
+\caption{Run summaries: \texttt{gold\_processing\_dag} with 3 successful runs (left) and \texttt{silver\_processing\_dag} with 8 successful runs (right).}\label{fig:grids}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{gold_graph.png}\hfill
+\includegraphics[width=0.49\textwidth]{silver_graph.png}
+\caption{Task graphs: the three Gold tasks (left) and the Silver sensor and processing tasks (right), all in \emph{success}.}\label{fig:silvergraph}
+\end{figure}
+
+The Gold files used by the dashboards and quoted in this report come from that run. All numbers in this document are generated from them by \texttt{workshop\_4/report/gold\_numbers.py}, so the text and the screenshots cannot disagree. Table~\ref{tab:volumes} summarises what reached Silver.
+
+\begin{table}[H]
+\centering\small
+\caption{Silver volume per source in the final run (from the Gold governance KPIs).}\label{tab:volumes}
+\begin{tabularx}{\textwidth}{L r r L}
+\toprule
+\textbf{Source (Silver topic)} & \textbf{Bronze files} & \textbf{Silver rows} & \textbf{Access method} \\
+\midrule
+Open-Meteo forecast (\texttt{rainfall}) & \filesRain & \rowsRain & REST API, hourly poll (2 past + 3 forecast days) \\
+\rowcolor{rowalt}
+ERA5 archive (\texttt{rainfall\_historical}) & \filesEra & \rowsEra & REST API, one backfill per year 2016--2025 \\
+NASA GLC (\texttt{landslides}) & \filesGlc & \rowsGlc & CSV catalogue, Colombian Andes box \\
+\rowcolor{rowalt}
+NASA LHASA (\texttt{lhasa\_hazard}) & \filesLhasa & \rowsLhasa & Web scraping + raster windows (station rows only) \\
+\midrule
+\textbf{Total} & \textbf{\bronzeFiles} & \textbf{\silverRows} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Integration Adjustments}
+The Gold schema from Workshop \#3 was kept in long format (\texttt{section}, \texttt{entity}, \texttt{metric}, \texttt{value}, \texttt{text}). Connecting it to live callbacks, however, exposed defects that the preview notebook had not shown. Table~\ref{tab:integration} lists every adjustment, and Section~\ref{sec:challenges} explains the most important ones.
 
 \begin{table}[H]
 \centering\small
 \caption{Integration adjustments implemented in Workshop \#4.}\label{tab:integration}
-\begin{tabularx}{\textwidth}{p{3.4cm} L L p{3.4cm}}
+\begin{tabularx}{\textwidth}{p{3.1cm} L L}
 \toprule
-\textbf{Integration Area} & \textbf{Workshop \#3 State} & \textbf{Workshop \#4 Adjustment} & \textbf{Verification Outcome} \\
+\textbf{Area} & \textbf{Problem found} & \textbf{Adjustment and verification} \\
 \midrule
-\textbf{Gold-Only Data Contract} & Gold Parquet files verified via Jupyter preview notebook (\texttt{04\_gold\_preview.ipynb}). & Implemented \texttt{load\_latest\_gold(prefix)} in \texttt{utils.py} sorting \texttt{datalake\_gold/<prefix>\_*.parquet} and reading exclusively with \texttt{pd.read\_parquet()}. & Zero coupling to Bronze JSON, Silver folders, or external APIs at runtime. \\
+\textbf{Gold-only data contract} & Workshop \#3 Gold was only inspected in a notebook. & \texttt{load\_latest\_gold(prefix)} reads the newest \texttt{datalake\_gold/<prefix>\_*.parquet}; no Bronze, Silver or API access at runtime. \\
 \rowcolor{rowalt}
-\textbf{Geospatial Rendering Engine} & Coordinates stored as WGS84 decimal degrees in \texttt{station\_risk} and \texttt{landslides\_near\_station}. & Migrated spatial map layer from deprecated \texttt{go.Scattermapbox} / \texttt{mapbox\_style} to MapLibre \texttt{px.scatter\_map} + \texttt{go.Scattermap} with \texttt{map\_style="open-street-map"}. & Eliminated runtime \texttt{AttributeError} in Plotly $\ge 5.22$ without requiring API tokens. \\
-\textbf{Long-to-Wide Pivot for Station Cards} & \texttt{station\_risk} stored in long format (10 metrics $\times$ 10 stations = 100 rows). & Added \texttt{\_extract\_station\_table()} pivoting metrics per station and joining categorical alert levels (\texttt{LOW}, \texttt{MEDIUM}, \texttt{HIGH}). & Enables sub-second cascading filtering by Department, Alert Level, and Focus Station. \\
+\textbf{Time zone (UTC)} & Spark converted timestamps to the machine's zone (UTC$-5$) on \texttt{collect()} and \texttt{F.lit(datetime)}: \texttt{computed\_at\_utc} was 5 h ahead and the forecast label 5 h behind. & Times are formatted inside Spark (session zone UTC) with a helper \texttt{\_utc\_lit()}. A test checks both against the Bronze file stamp. \\
+\textbf{Risk history (US-01)} & Gold only kept the latest poll, so the analyst could not see how risk evolved. & New Gold section \texttt{risk\_trend}: score, 5-day rain and 24 h rain per city for each of the \nPolls{} forecast polls. \\
 \rowcolor{rowalt}
-\textbf{Live Gold Refresh Mechanism} & Static Parquet snapshots written by \texttt{gold\_processing\_dag}. & Added 60-second \texttt{dcc.Interval} auto-refresh on Governance plus manual \textit{Refresh Gold Data} buttons on both headers. & New Gold runs reflect immediately in both browsers without restarting servers. \\
+\textbf{Thresholds in Gold} & Pass/alert rules were hard-coded in the dashboard. & Gold stores \texttt{threshold}, \texttt{threshold\_rule} and \texttt{status}. Fields not used by the pipeline are \texttt{MONITOR} (informative). \\
+\textbf{Volume over time} & Volume grouped by processing day put all rows on one date. & KPI \texttt{volume\_rows\_per\_ingestion\_hour} uses the Bronze extraction stamp. \\
+\rowcolor{rowalt}
+\textbf{LHASA coverage} & When the 134 MB raster could not be read, Silver kept only the portal listing. Mixing those rows with station rows reported 83\% nulls and 17\% schema compliance. & Station KPIs use station rows only. A new KPI \texttt{lhasa\_station\_coverage} reports the share of scrapes with station values, and LHASA freshness is measured on station rows. \\
+\textbf{Plain-language summary} & The Workshop \#3 narrative was written for engineers. & Gold row \texttt{plain\_summary} (no scores or acronyms) shown first, with the technical sentence below it. \\
+\rowcolor{rowalt}
+\textbf{Map engine and versions} & \texttt{go.Scattermapbox} is deprecated; \texttt{px.scatter\_map} needs Plotly $\ge$ 5.24. & MapLibre \texttt{px.scatter\_map} + \texttt{go.Scattermap} (no token); \texttt{plotly>=5.24.0} pinned in \texttt{requirements.txt}. \\
+\textbf{Live refresh} & Gold files are written while the dashboards run. & 60-second \texttt{dcc.Interval} on governance plus a \emph{Refresh Gold Data} button on both headers. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\section{Governance Dashboard Documentation (Port 8050)}
-Designed for a technical data-platform audience (user story US-06), \texttt{dashboard/governance\_app.py} follows a top-down diagnostic hierarchy: global health indicators at the top, dimensional breakdown charts in the middle, and an auditable threshold table at the bottom. A topic selector allows filtering across all four pipeline streams (\texttt{rainfall}, \texttt{rainfall\_historical}, \texttt{landslides}, and \texttt{lhasa\_hazard}).
+\section{Governance Dashboard (Port 8050)}
+The governance application serves a technical audience (US-06). The layout goes from summary to detail: four KPI cards, four diagnostic charts and an auditable table. A topic selector filters all components by pipeline stream.
 
 \begin{table}[H]
 \centering\small
-\caption{Governance Dashboard components, Gold KPI mappings, and operational thresholds (US-06).}\label{tab:governance}
-\begin{tabularx}{\textwidth}{p{3.6cm} p{3.3cm} L L}
+\caption{Governance dashboard components, Gold KPIs and values in the final run.}\label{tab:governance}
+\begin{tabularx}{\textwidth}{p{3.3cm} p{3.4cm} L}
 \toprule
-\textbf{Dashboard Component} & \textbf{Gold KPI Filter} & \textbf{Observed Value (All Topics)} & \textbf{Operational Threshold \& Rationale} \\
+\textbf{Component} & \textbf{Gold KPI} & \textbf{Value and reading} \\
 \midrule
-\textbf{KPI Card 1: Total Silver Records} & \texttt{volume\_rows}, \texttt{volume\_bronze\_files} & 47,449 rows across 21 Bronze files & Tracks cumulative ingestion scale across forecast, ERA5, GLC, and LHASA. \\
+\textbf{Card: total Silver records} & \texttt{volume\_rows}, \texttt{volume\_bronze\_files} & \silverRows{} rows from \bronzeFiles{} Bronze files. \\
 \rowcolor{rowalt}
-\textbf{KPI Card 2: Mean Null Rate} & \texttt{null\_rate} & $5.83\%$ mean ($100.0\%$ max on legacy GLC fields) & Threshold $\le 10.0\%$ ($0\%$ on required fields); preserves nulls without fabrication. \\
-\textbf{KPI Card 3: Duplicate Rate} & \texttt{duplicate\_rate\_before} $\rightarrow$ \texttt{\_after} & $22.2\%$ mean ($88.9\%$ in rainfall) $\rightarrow 0.0\%$ & Target $0.0\%$ post-Gold deduplication via Spark window \texttt{row\_number()}. \\
+\textbf{Card: mean null rate} & \texttt{null\_rate} (fields in use) & \nullMean\%; worst field \texttt{\nullWorst} (\nullWorstVal\%). \alerts{} KPIs in alert. \\
+\textbf{Card: duplicates} & \texttt{duplicate\_rate\_before/after} & \dupMean\% mean before (\dupRain\% in the forecast, because each hourly poll repeats 5 days) $\rightarrow$ 0\% in Gold. \\
 \rowcolor{rowalt}
-\textbf{KPI Card 4: Schema Compliance} & \texttt{schema\_compliance\_rate} & $100.0\%$ across all four topics & Target $\ge 99.0\%$; verifies non-null keys and physical bounds (rain $0$--$300\text{ mm}$). \\
-\textbf{Null Rate Bar Chart} & \texttt{null\_rate} (top 15 fields) & \texttt{event\_time} \& \texttt{storm\_name} at $100\%$; \texttt{precip\_7d\_mm} at $1.6\%$ & Horizontal bar chart ordered by severity to isolate optional vs.\ structural gaps. \\
+\textbf{Card: schema compliance} & \texttt{schema\_compliance\_rate} & \schemaMean\% (required non-null fields and physical bounds). \\
+\textbf{Null rate per field} & \texttt{null\_rate} & Horizontal bars, top 15. Fields in use are coloured by status; informative catalogue fields (e.g.\ \texttt{storm\_name}) are grey. \\
 \rowcolor{rowalt}
-\textbf{Volume Over Time Chart} & \texttt{volume\_rows\_per\_day} & 36,530 ERA5; 10,800 forecast; 109 GLC; 10 LHASA & Grouped bar / time series tracking ingested volume per processing date and source. \\
-\textbf{Outlier \& Flag Rate Chart} & \texttt{outlier\_rate}, \texttt{flag\_rate} & \texttt{is\_time\_unknown} $64.2\%$; fatality IQR $6.4\%$; rain IQR $3.9\%$ & Threshold $\le 5.0\%$ statistical outliers; extremes are flagged but retained. \\
+\textbf{Records per ingestion hour} & \texttt{volume\_rows\_per\_ingestion\_hour} & Grouped bars per source on a log scale. Hours are ordered categories, so polls ten days apart remain readable. \\
+\textbf{Outlier and flag rates} & \texttt{outlier\_rate}, \texttt{flag\_rate} & Rain IQR \OutRain\%, fatality IQR \OutFat\%, both under the 10\% line. \texttt{is\_time\_unknown} \timeUnknown\% is a catalogue property, so it is monitored rather than alerted. \\
 \rowcolor{rowalt}
-\textbf{Compliance \& SLA Chart} & \texttt{ingestion\_compliance}, \texttt{schema\_compliance\_rate} & ERA5 $100.0\%$; Forecast $41.7\%$ (5/12 hourly polls) & Benchmarked against a $90\%$ SLA dashed reference line to detect polling gaps. \\
-\textbf{Data Quality Summary Table} & All non-daily governance KPIs & 138 evaluated rows with \texttt{PASS} / \texttt{WARN} / \texttt{ALERT} & Interactive sortable/filterable \texttt{DataTable} mapping every KPI to contract rules. \\
+\textbf{Ingestion and schema compliance} & \texttt{ingestion\_compliance}, \texttt{schema\_compliance\_rate} & Forecast \ingComp\% overall (\ingDetail) and \ingCompDay\% in the last 24 h, against a 90\% SLA. \\
+\textbf{Summary table} & all KPIs & Value, threshold and status per KPI, with \texttt{ALERT} rows first; sortable and filterable. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\section{Storytelling Dashboard Documentation (Port 8051)}
-Designed for UNGRD emergency-management analysts (user stories US-01 to US-04), \texttt{dashboard/storytelling\_app.py} translates PySpark aggregations into plain-language operational guidance without exposing Spark or Parquet internals. The narrative answers a single operational question: \textit{``Which Andean municipalities require immediate landslide watch right now, and is current rainfall abnormal relative to the 10-year climatological baseline?''}
-
-\begin{table}[H]
-\centering\small
-\caption{Storytelling Dashboard components mapped to Workshop \#1 user stories and Gold sections.}\label{tab:storytelling}
-\begin{tabularx}{\textwidth}{p{3.6cm} c p{3.3cm} L}
-\toprule
-\textbf{Visual Component} & \textbf{User Story} & \textbf{Gold Section(s)} & \textbf{Analytical Insight Communicated} \\
-\midrule
-\textbf{Current Situation Summary Card} & US-01 & \texttt{narrative}, \texttt{station\_risk} & Dynamic plain-language briefing identifying Pasto (Nariño) as the highest-risk station ($\text{LRI} = 0.51$, MEDIUM, $16.1\text{ mm}$ in 24h, 3 historical events within $30\text{ km}$). \\
-\rowcolor{rowalt}
-\textbf{Interactive Filter Bar} & US-01--04 & \texttt{station\_risk} & Cascading dropdowns for \textit{Department}, \textit{Alert Level}, and \textit{Focus Station} updating the narrative, map, and station time series simultaneously. \\
-\textbf{Alert Level Donut Chart} & US-01 & \texttt{station\_risk} & Breakdown of active monitoring points: 9 LOW ($90\%$, green), 1 MEDIUM ($10\%$, amber), and 0 HIGH ($0\%$, red). \\
-\rowcolor{rowalt}
-\textbf{Spatial Risk Map} & US-01, US-04 & \texttt{station\_risk}, \texttt{landslides\_near\_station} & Interactive OpenStreetMap overlay sizing the 10 Andean stations by LRI score alongside 35 historical NASA GLC landslides within a $30\text{ km}$ radius. \\
-\textbf{Hourly Rainfall Trend} & US-02 & \texttt{hourly\_rainfall} & Dual-series line chart separating observed past precipitation (blue) from 72-hour model forecast (vermilion) in $\text{mm/h}$ for the selected station. \\
-\rowcolor{rowalt}
-\textbf{Daily Rain vs.\ Historical P90} & US-03 & \texttt{daily\_rain\_vs\_history} & Daily precipitation bars ($\text{mm/day}$) benchmarked against the 10-year ERA5 90th percentile threshold ($28.3\text{ mm/day}$ in Pasto, exceeded on Nov 19 with $33.7\text{ mm}$). \\
-\textbf{Source Comparison Chart} & US-01, US-03 & \texttt{station\_risk} & Side-by-side grouped bars contrasting the Open-Meteo API 5-day rainfall anomaly ratio ($0.99$ in Pasto) against the scraped NASA LHASA hazard index ($0.16$). \\
-\rowcolor{rowalt}
-\textbf{Top Keywords by Severity} & US-04 & \texttt{top\_keywords} & Horizontal bar chart of the 12 most frequent GLC narrative terms (\textit{people}: 108, \textit{landslide}: 103) color-encoded by mean fatalities per event (\textit{heavy}: $18.2$). \\
-\textbf{Historical Activity \& Triggers} & US-04 & \texttt{landslides\_by\_year}, \texttt{landslides\_by\_trigger} & Annual event volume (2007--2017, highlighting the 2010--2011 La Niña peak of 62 events) paired with trigger breakdown (\textit{downpour}: 80, \textit{rain}: 18). \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\section{Visualization Design Decisions}
-Every chart across both dashboards adheres to visual perception and accessibility best practices~\cite{tufte, few}:
+The \alerts{} alerts are real findings, not dashboard errors:
 \begin{itemize}
-  \item \textbf{Colorblind-Safe Palette \& Semantic Risk Encoding:} Both applications share the Okabe-Ito colorblind-safe palette defined in \texttt{utils.py}~\cite{okabe}. Alert levels strictly follow semantic traffic-light encoding: bluish green (\texttt{\#009E73}) for \texttt{LOW}, amber (\texttt{\#E69F00}) for \texttt{MEDIUM}, and vermilion (\texttt{\#D55E00}) for \texttt{HIGH}.
-  \item \textbf{Chart Selection Rationale:} Horizontal bar charts are used for high-cardinality ranked comparisons (top 15 null fields, top 12 keywords, trigger categories) so labels remain horizontal and legible. Line charts with markers represent continuous hourly observations, whereas grouped vertical bars compare discrete daily totals and multi-source signals.
-  \item \textbf{Self-Documenting Charts:} Standardized \texttt{style\_figure()} wrappers enforce descriptive bold titles with user-story tags, explicit axis titles with physical units (\texttt{mm/h}, \texttt{mm/day}, \texttt{\%}, \texttt{rows}), horizontal top legends, and bottom source annotations citing the exact Gold Parquet filename.
-  \item \textbf{Responsive 1080p Grid Layout:} Built on a 12-column Bootstrap fluid grid (\texttt{dbc.Container(fluid=True)}) with vertical card stacking and horizontal scrolling enabled only inside the \texttt{DataTable}, eliminating page-level horizontal overflow on standard $1920\times1080$ displays.
+  \item \textbf{Forecast polling gaps:} the pipeline only ran while the team's computers had Docker on, so most of the 240 expected hourly polls are missing.
+  \item \textbf{Stale LHASA hazard:} \lhasaCovDetail. The newest station values are \lhasaFresh{} hours old, against a 48 h target.
+  \item \textbf{Anomalous ERA5 station-years:} two station-years are flagged (Pereira and Manizales). They are excluded from the percentile baseline.
 \end{itemize}
 
-\section{Reproducibility Evidence}
-The entire system is reproducible from a clean clone of the repository following the instructions in the root \texttt{README.md}: starting the containerized Airflow stack via \texttt{docker compose up -d}, verifying successful orchestration across \texttt{bronze\_ingestion\_dag}, \texttt{silver\_processing\_dag}, and \texttt{gold\_processing\_dag} (Figures~\ref{fig:airflow} and~\ref{fig:gold_graph}), and launching \texttt{python dashboard/governance\_app.py} (port \texttt{8050}) and \texttt{python dashboard/storytelling\_app.py} (port \texttt{8051}). Figures~\ref{fig:gov} and~\ref{fig:story} present full-page captures of both live dashboards populated with the Gold Parquet outputs.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth, height=0.80\textheight, keepaspectratio]{governance_dashboard.png}
+\caption{Governance dashboard reading \gf{\govFile}.}\label{fig:gov}
+\end{figure}
+
+\section{Storytelling Dashboard (Port 8051)}
+The storytelling application serves UNGRD emergency-management analysts (US-01 to US-04). It answers one question in everyday language: \emph{which Andean cities need a landslide watch now, and is the current rain unusual for the season?} The first element is the summary generated in Gold:
+
+\begin{quote}\itshape
+\plainSummary
+\end{quote}
+
+\begin{table}[H]
+\centering\small
+\caption{Storytelling components mapped to Workshop \#1 user stories and Gold sections.}\label{tab:storytelling}
+\begin{tabularx}{\textwidth}{p{3.3cm} c p{3.2cm} L}
+\toprule
+\textbf{Component} & \textbf{Story} & \textbf{Gold section} & \textbf{What the analyst learns} \\
+\midrule
+\textbf{Situation summary} & US-01 & \texttt{narrative} & The plain sentence above, then the technical line (score, P90 ratio). \\
+\rowcolor{rowalt}
+\textbf{Filters} & US-01--04 & \texttt{station\_risk} & Department, alert level and focus station update every chart. \\
+\textbf{Alert distribution (donut)} & US-01 & \texttt{station\_risk} & \nLow{} LOW, \nMedium{} MEDIUM, \nHigh{} HIGH. Three parts of one whole suit a donut. \\
+\rowcolor{rowalt}
+\textbf{Risk map} & US-01, US-04 & \texttt{station\_risk}, \texttt{landslides\_near\_station} & 10 cities sized by score and coloured by level, plus \nearEvents{} historical landslides within 30 km. \\
+\textbf{Risk over time} & US-01 & \texttt{risk\_trend} & One line per city across \nPolls{} forecast polls, on shaded LOW/MEDIUM/HIGH bands. Shows which cities are rising. \\
+\rowcolor{rowalt}
+\textbf{Hourly rainfall} & US-02 & \texttt{hourly\_rainfall} & Observed (blue) vs.\ forecast (vermilion) mm/h for the focus city. \\
+\textbf{Daily rain vs.\ P90} & US-03 & \texttt{daily\_rain\_vs\_history} & Daily totals against the 10-year ERA5 P90 for the month. \\
+\rowcolor{rowalt}
+\textbf{Do the two live sources agree?} & US-01, US-03 & \texttt{source\_comparison} & Rain signal from the API vs.\ hazard from LHASA scraping, both 0--1 (\topCity: \topRainSig{} vs.\ \topLhasaSig). \\
+\textbf{Words in past reports} & US-04 & \texttt{top\_keywords} & Most frequent GLC terms, coloured by the severity of the events that use them. \\
+\rowcolor{rowalt}
+\textbf{History by year and month} & US-04 & \texttt{landslides\_by\_year}, \texttt{landslides\_by\_month} & 2010--2011 La Niña peak; most events fall in the rainy seasons (Apr--May, Oct--Dec). \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\textwidth, height=0.72\textheight, keepaspectratio]{DAGs_general.png}
-\caption{Apache Airflow DAG overview (\texttt{http://localhost:8080}) confirming active pipelines, zero failed runs, and successful completions across \texttt{bronze\_ingestion\_dag}, \texttt{silver\_processing\_dag}, and \texttt{gold\_processing\_dag}.}\label{fig:airflow}
+\includegraphics[width=0.80\textwidth, height=0.83\textheight, keepaspectratio]{storytelling_dashboard.png}
+\caption{Storytelling dashboard reading \gf{\storyFile}. This capture was rendered offline, so the map uses a Natural Earth basemap instead of OpenStreetMap tiles; the live application loads OpenStreetMap.}\label{fig:story}
 \end{figure}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.92\textwidth, height=0.72\textheight, keepaspectratio]{gold_DAG_graph.png}
-\caption{TaskFlow execution graph for \texttt{gold\_processing\_dag} in Apache Airflow (\texttt{http://localhost:8080}), showing \texttt{success} states across \texttt{check\_silver\_inputs}, \texttt{build\_gold}, and \texttt{validate\_gold}.}\label{fig:gold_graph}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.92\textwidth, height=0.75\textheight, keepaspectratio]{governance_dashboard.png}
-\caption{Full-page capture of the \textit{Data Governance \& Quality Observatory} (\texttt{http://localhost:8050}) reading \texttt{governance\_20261121\_175940.parquet}, showing the four KPI summary cards (47,449 Silver rows, $5.83\%$ mean null rate, $22.2\% \rightarrow 0.0\%$ duplicate reduction, $100.0\%$ schema compliance), severity-ordered null bars, volume by source, outlier/flag rates, $90\%$ SLA compliance comparison, and the interactive threshold summary table.}\label{fig:gov}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.92\textwidth, height=0.75\textheight, keepaspectratio]{storytelling_dashboard.png}
-\caption{Full-page capture of the \textit{Andean Landslide Risk Monitor --- Colombia} (\texttt{http://localhost:8051}) reading \texttt{storytelling\_20261121\_175940.parquet}, displaying the operational situation summary (US-01), interactive Department/Alert/Station filters, alert distribution donut, spatial risk map with historical GLC landslides within $30\text{ km}$, hourly observed vs.\ forecast rainfall, daily rainfall against the 10-year ERA5 P90 threshold, Open-Meteo API vs.\ NASA LHASA comparison, fatality-colored keywords, and historical landslide activity.}\label{fig:story}
-\end{figure}
-
-\section{Challenges and Resolutions}
+\section{Visualization Design Decisions}
+The charts follow perception and accessibility guidelines~\cite{tufte, few}:
 \begin{itemize}
-  \item \textbf{Plotly Mapbox Deprecation (\texttt{AttributeError} on \texttt{go.Scattermapbox}):} With \texttt{plotly>=5.22.0} installed in the environment, mixing \texttt{px.scatter\_map} (MapLibre) with legacy \texttt{go.Scattermapbox} traces caused callback execution errors on initial load. Replacing the historical landslide overlay with \texttt{go.Scattermap} and \texttt{map\_style="open-street-map"} resolved rendering without requiring external API keys.
-  \item \textbf{Adapting Long-Format Gold Schemas to Interactive Filters:} Because \texttt{storytelling\_*.parquet} stores heterogeneous metrics in a unified long table (\texttt{section}, \texttt{entity}, \texttt{metric}, \texttt{value}, \texttt{text}), filtering across Department, Alert Level, and Focus Station risked desynchronizing the selected station when a department filter excluded the active station. Adding an automatic fallback in \texttt{update\_storytelling()} to select the highest-risk station within the active subset guarantees consistent time-series updates.
-  \item \textbf{Preventing Label Overlap on Compact Viewports:} Multi-series titles, top legends, and bottom source annotations initially competed for vertical margin space. Standardizing figure heights ($390\text{ px}$) and explicit top/bottom margins inside \texttt{style\_figure()} ensured all axis labels, units, and Gold Parquet citations remain legible at 1080p resolution.
+  \item \textbf{Colour with meaning:} both apps use the Okabe-Ito palette~\cite{okabe}. Risk levels always use bluish green (LOW), amber (MEDIUM) and vermilion (HIGH), the platform's analogue of sentiment classes. In the governance app, colour means status (in alert, within threshold, informative).
+  \item \textbf{Chart type by question:} ranked comparisons with long labels use horizontal bars; continuous hourly series use lines; discrete daily totals and source comparisons use grouped bars; composition of three classes uses a donut; location uses a map.
+  \item \textbf{Honest axes:} forecast polls and ingestion hours are irregular (hours apart, then a 10-day pause), so they are plotted as ordered categories instead of a time axis that would draw long lines across days with no data. Record counts that span four orders of magnitude use a log scale, and the axis says so.
+  \item \textbf{Self-documenting figures:} every chart has a title with its user story, axis titles with units, and a source note naming the Gold file. Reference lines (P90, 90\% SLA, 10\% outlier limit, risk bands) are labelled on the chart.
+  \item \textbf{Layout:} 12-column Bootstrap grid (\texttt{dbc.Container(fluid=True)}), summary first and detail below. Chart tools appear on hover, so they do not cover titles.
+\end{itemize}
+
+\section{Reproducibility}
+From a clean clone: \texttt{docker compose up -d}, run the DAGs in the order of Section~2, then install the dashboard dependencies in a virtual environment and start both apps.
+\begin{lstlisting}
+pip install dash==2.18.2 dash-bootstrap-components==1.6.0 plotly==5.24.1 pandas==2.2.3 pyarrow==17.0.0 "numpy<2"
+python dashboard/governance_app.py     # http://localhost:8050
+python dashboard/storytelling_app.py   # http://localhost:8051
+\end{lstlisting}
+The Gold logic is covered by \texttt{tests/test\_gold.py}: UTC times, thresholds and status, required sections, ten cities per poll in \texttt{risk\_trend}, the plain summary, and the LHASA coverage rule. The whole suite (\texttt{pytest tests}) passes.
+
+\section{Challenges and Resolutions}\label{sec:challenges}
+\begin{itemize}
+  \item \textbf{Five-hour shift in Gold times.} The dashboards showed a Gold update five hours in the future and a forecast label five hours in the past. The cause was Spark converting UTC timestamps to the machine's time zone when values were collected to Python or created with \texttt{F.lit(datetime)}. Formatting every label inside Spark, with the session zone set to UTC, fixed both. The Workshop \#3 report quotes a time affected by this bug, which is corrected in a footnote there.
+  \item \textbf{LHASA null rate exaggerated.} Reading the LHASA raster window can fail (each file is about 134 MB). In that case Silver correctly keeps only the portal listing and does not invent values. Counting those listing rows as missing station data, however, made the governance view look like a schema failure. Separating the two record types turned an 83\% ``null rate'' into the actual problem: only \lhasaCov\% of scrapes returned station values, and the hazard data is stale.
+  \item \textbf{Dependency versions on Windows.} The newest pandas, pyarrow and Dash releases did not load together with NumPy 1.26 (\emph{Unable to find a usable engine; tried using: pyarrow}). Running the dashboards in a virtual environment with the versions above solved it. On Windows, PowerShell needs \texttt{Set-ExecutionPolicy -Scope Process Bypass} to activate the environment.
+  \item \textbf{Map deprecation.} Mixing \texttt{px.scatter\_map} with \texttt{go.Scattermapbox} failed at load time. Both layers now use MapLibre traces and the open-street-map style, which needs no API token. The map is centred on the cities in the current filter.
+  \item \textbf{Long-format filters.} When a department filter excluded the focus station, its charts went empty. The callback now falls back to the highest-risk station in the filtered set.
 \end{itemize}
 
 \section{Conclusion}
-Workshop \#4 completes the end-to-end Medallion Lakehouse for rainfall-triggered landslide monitoring in Colombia. By enforcing Gold Parquet files as the sole data source for two decoupled Plotly Dash applications, the platform simultaneously satisfies rigorous data-engineering governance auditing (US-06) and plain-language operational decision support for UNGRD analysts (US-01 to US-04).
+Workshop \#4 completes the Medallion lakehouse for rainfall-triggered landslide monitoring. The pipeline runs end to end in Docker and Airflow, and two decoupled Dash applications read only Gold Parquet. Together they support governance auditing for engineers (US-06) and plain-language decision support for UNGRD analysts (US-01 to US-04). Building the dashboards on real Gold outputs was itself a quality test: it revealed a time-zone defect and a misleading LHASA metric that the earlier notebooks had hidden. Both are now fixed at the source and covered by tests.
 
 \begin{thebibliography}{9}\small
-\bibitem{dash} Plotly Technologies Inc. \textit{Dash Python User Guide: Interactive Graphing and Callbacks}. \url{https://dash.plotly.com/}
-\bibitem{dbc} Dash Bootstrap Components. \textit{Bootstrap Components for Plotly Dash (v1.6)}. \url{https://dash-bootstrap-components.opensource.faculty.ai/}
-\bibitem{okabe} Okabe, M., \& Ito, K. (2008). \textit{Color Universal Design (CUD): How to Make Figures and Presentations That Are Friendly to Colorblind People}. J*FLY Data Depository for Drosophila Researchers.
+\bibitem{dash} Plotly Technologies Inc. \textit{Dash Python User Guide}. \url{https://dash.plotly.com/}
+\bibitem{dbc} Dash Bootstrap Components. \textit{Bootstrap Components for Plotly Dash}. \url{https://dash-bootstrap-components.opensource.faculty.ai/}
+\bibitem{okabe} Okabe, M., \& Ito, K. (2008). \textit{Color Universal Design (CUD): How to Make Figures and Presentations That Are Friendly to Colorblind People}. J*FLY.
 \bibitem{tufte} Tufte, E. R. (2001). \textit{The Visual Display of Quantitative Information} (2nd ed.). Graphics Press.
 \bibitem{few} Few, S. (2012). \textit{Show Me the Numbers: Designing Tables and Graphs to Enlighten} (2nd ed.). Analytics Press.
 \end{thebibliography}

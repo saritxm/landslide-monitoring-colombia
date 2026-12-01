@@ -431,8 +431,9 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
                 "longitude": ":.3f",
             },
             color_discrete_map=RISK_COLORS,
-            zoom=5.2,
-            center={"lat": 5.5, "lon": -74.5},
+            # centred on the points shown, so every city (Pasto/Mocoa in the south too) is in view
+            zoom=4.3 if len(st_df) > 1 else 7,
+            center={"lat": float(st_df["latitude"].mean()), "lon": float(st_df["longitude"].mean())},
         )
         near = df[
             (df["section"] == "landslides_near_station")
