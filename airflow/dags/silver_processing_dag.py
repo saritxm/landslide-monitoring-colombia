@@ -31,6 +31,9 @@ if not SILVER_DIR.exists():
     schedule="@hourly",
     start_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
     catchup=False,
+    # one run at a time: two runs started together (e.g. after Docker restarts) picked the same
+    # Bronze file and collided on the same Silver file name
+    max_active_runs=1,
     tags=["silver", "transformation", "parquet", "landslide_monitoring"],
     doc_md=__doc__,
 )

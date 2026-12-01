@@ -65,7 +65,7 @@ def write_dataframe_to_silver_parquet(
 
     # Write Parquet with Snappy compression
     # Atomic write: a half-written file is never visible under the final name
-    tmp_path = target_path.with_suffix(".parquet.tmp")
+    tmp_path = target_path.with_name(f"{target_path.name}.{os.getpid()}.tmp")   # unique per process
     pq.write_table(
         table,
         tmp_path,
