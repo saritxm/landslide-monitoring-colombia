@@ -112,7 +112,30 @@ def read_silver(spark: SparkSession) -> Dict[str, DataFrame]:
         if folder.exists() and any(folder.glob("*.parquet")):
             frames[topic] = spark.read.parquet(str(folder))
             logger.info("Read %s: %d files", topic, len(list(folder.glob("*.parquet"))))
+    lh = frames.get("lhasa_hazard")
+    if lh is not None and "station_name" in lh.columns and "file_name" in lh.columns:
+        # When the raster read fails, Silver stores only the portal listing (file_name, url, ...)
+        # with no station values. Those rows are a different record type: the station-level KPIs
+        # and the risk indicator use station rows only; coverage is reported by lhasa_scrape_coverage.
+        listing_cols = ["file_name", "url", "issue_code", "context_text", "discovered_at_utc",
+                        "content_length_bytes", "etag", "last_modified"]
+        frames["lhasa_hazard"] = lh.filter(F.col("station_name").isNotNull()) \
+            .drop(*[c for c in listing_cols if c in lh.columns])
     return frames
+
+
+def lhasa_scrape_coverage(spark: SparkSession):
+    """(scrapes, scrapes with station hazard values, last station issue time) over all LHASA Silver files."""
+    folder = SILVER / "lhasa_hazard"
+    if not (folder.exists() and any(folder.glob("*.parquet"))):
+        return None
+    lh = spark.read.parquet(str(folder))
+    has_station = F.col("station_name").isNotNull() if "station_name" in lh.columns else F.lit(False)
+    r = lh.agg(F.countDistinct("_bronze_source_file").alias("all"),
+               F.countDistinct(F.when(has_station, F.col("_bronze_source_file"))).alias("with_station"),
+               F.date_format(F.max(F.when(has_station, F.col("nominal_issue_time"))), "yyyy-MM-dd HH:mm").alias("last")
+               ).collect()[0]
+    return r["all"], r["with_station"], r["last"]
 
 
 def _rows(spark, rows: List[tuple], schema) -> DataFrame:
@@ -128,7 +151,7 @@ USED_FIELDS = {"precipitation_mm", "soil_moisture_m3m3", "timestamp", "latitude"
 THRESHOLDS = {
     ("duplicate_rate_after", None): ("<=", 0.0), ("schema_compliance_rate", None): (">=", 99.0),
     ("outlier_rate", None): ("<=", 10.0), ("ingestion_compliance", None): (">=", 90.0),
-    ("anomalous_station_year", None): ("<=", 0.0),
+    ("anomalous_station_year", None): ("<=", 0.0), ("lhasa_station_coverage", None): (">=", 90.0),
     ("flag_rate", "country_missing"): ("<=", 10.0), ("flag_rate", "fatality_missing"): ("<=", 10.0),
     ("flag_rate", "soil_moisture_imputed"): ("<=", 5.0), ("flag_rate", "precip_24h_missing"): ("<=", 1.0),
     ("freshness_hours", "rainfall"): ("<=", 2.0), ("freshness_hours", "lhasa_hazard"): ("<=", 48.0),
@@ -252,6 +275,14 @@ def build_governance(spark: SparkSession, frames: Dict[str, DataFrame], run_time
         fr = df.agg(((F.unix_timestamp(run_lit) - F.unix_timestamp(F.max("_processed_at_utc"))) / 3600.0).alias("h"),
                     F.date_format(F.max("_processed_at_utc"), "yyyy-MM-dd HH:mm").alias("last")).collect()[0]
         rows.append(_gov("freshness_hours", topic, fr["h"], "hours", detail=f"last processed {fr['last']} UTC"))
+
+    # LHASA scraping coverage: share of portal scrapes that also returned station hazard values
+    cov = lhasa_scrape_coverage(spark)
+    if cov and cov[0]:
+        allf, withf, last = cov
+        rows.append(_gov("lhasa_station_coverage", "lhasa_hazard", 100.0 * withf / allf, "%",
+                         detail=f"{withf} of {allf} scrapes returned station hazard values; the rest stored only the "
+                                f"raster listing (newest station values: issue {last or 'none'} UTC)"))
 
     # Text statistics and language distribution of the landslide narratives
     if "landslides" in frames:

@@ -182,7 +182,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-risk-donut", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-risk-donut", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=4,
@@ -191,7 +191,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-risk-map", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-risk-map", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=8,
@@ -204,7 +204,7 @@ def _build_layout() -> dbc.Container:
             dbc.Row(
                 dbc.Col(
                     dbc.Card(
-                        dbc.CardBody(dcc.Graph(id="story-risk-trend", config={"displayModeBar": True})),
+                        dbc.CardBody(dcc.Graph(id="story-risk-trend", config={"displayModeBar": "hover", "displaylogo": False})),
                         className="shadow-sm border-0",
                     ),
                     className="mb-3",
@@ -215,7 +215,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-hourly-trend", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-hourly-trend", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -224,7 +224,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-daily-history", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-daily-history", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -238,7 +238,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-source-comparison", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-source-comparison", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -247,7 +247,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-keywords-bar", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-keywords-bar", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -261,7 +261,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-volume-activity", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-volume-activity", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=7,
@@ -270,7 +270,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="story-trigger-chart", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="story-trigger-chart", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=5,
@@ -352,11 +352,17 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
     if not tr.empty:
         tr["period"] = pd.to_datetime(tr["period"])
         tr = tr.sort_values("period")
+        # Forecast runs as ordered categories: polls are irregular (hours, then a 10-day pause),
+        # and a time axis would draw long straight lines across the days without data.
+        tr["run"] = tr["period"].dt.strftime("%b %d %H:%M")
+        run_order = list(dict.fromkeys(tr["run"]))
         fig_trend = px.line(
-            tr, x="period", y="value", color="entity", markers=True,
-            labels={"value": "Risk score", "period": "Forecast run (UTC)", "entity": "City"},
+            tr, x="run", y="value", color="entity", markers=True,
+            labels={"value": "Risk score", "run": "Forecast run (UTC)", "entity": "City"},
             hover_data={"text": True},
+            category_orders={"run": run_order},
         )
+        fig_trend.update_xaxes(type="category", tickangle=-35)
         fig_trend.add_hrect(y0=0.70, y1=1.0, fillcolor=RISK_COLORS["HIGH"], opacity=0.08, line_width=0)
         fig_trend.add_hrect(y0=0.40, y1=0.70, fillcolor=RISK_COLORS["MEDIUM"], opacity=0.10, line_width=0)
         fig_trend.add_hrect(y0=0.0, y1=0.40, fillcolor=RISK_COLORS["LOW"], opacity=0.06, line_width=0)
@@ -371,8 +377,10 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
             xaxis_title="Forecast run (UTC)",
             yaxis_title="Risk score (0 = none, 1 = maximum)",
             source_note=source_note,
-            height=420,
+            height=440,
         )
+        fig_trend.update_layout(margin=dict(b=120))
+        fig_trend.layout.annotations[-1].update(y=-0.45)   # source note below the angled run labels
     else:
         fig_trend = _empty_figure("Risk over time", "No risk history in the Gold file.", source_note)
 
@@ -471,6 +479,8 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
             yaxis_title="Precipitation (mm/h)",
             source_note=source_note,
         )
+        fig_hr.update_layout(margin=dict(b=100))
+        fig_hr.layout.annotations[-1].update(y=-0.34)
     else:
         fig_hr = _empty_figure("Hourly Rainfall Trend", "No hourly data for selected station.", source_note)
 
@@ -610,6 +620,7 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
         fig_tr = px.bar(
             mo_df, x="Month", y="value", color="Season", text=mo_df["value"].map(lambda v: f"{int(v)}"),
             color_discrete_map={"Rainy seasons (Apr–May, Oct–Dec)": PALETTE["blue"], "Other months": PALETTE["slate"]},
+            category_orders={"Month": list(months.values())},
         )
         fig_tr.update_traces(textposition="outside", cliponaxis=False)
         fig_tr = style_figure(

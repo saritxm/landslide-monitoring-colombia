@@ -136,7 +136,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="gov-null-chart", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="gov-null-chart", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -145,7 +145,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="gov-volume-chart", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="gov-volume-chart", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -159,7 +159,7 @@ def _build_layout() -> dbc.Container:
                 [
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="gov-outlier-chart", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="gov-outlier-chart", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -168,7 +168,7 @@ def _build_layout() -> dbc.Container:
                     ),
                     dbc.Col(
                         dbc.Card(
-                            dbc.CardBody(dcc.Graph(id="gov-sla-chart", config={"displayModeBar": True})),
+                            dbc.CardBody(dcc.Graph(id="gov-sla-chart", config={"displayModeBar": "hover", "displaylogo": False})),
                             className="shadow-sm border-0 h-100",
                         ),
                         lg=6,
@@ -321,17 +321,21 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
         vol_df["hour"] = pd.to_datetime(vol_df["period"])
         vol_df["Source"] = vol_df["topic"].map(TOPIC_LABELS)
         vol_df = vol_df.sort_values("hour")
+        # Ingestion hours as ordered categories: the runs are days apart, so on a time axis
+        # every bar would be a thin line.
+        vol_df["hour_label"] = vol_df["hour"].dt.strftime("%b %d %H:00")
         fig_vol = px.bar(
             vol_df,
-            x="hour",
+            x="hour_label",
             y="value",
             color="Source",
             barmode="group",
             log_y=True,
-            hover_data={"detail": True},
+            hover_data={"detail": True, "hour_label": False},
             color_discrete_map={TOPIC_LABELS[k]: v for k, v in TOPIC_COLORS.items()},
+            category_orders={"hour_label": list(dict.fromkeys(vol_df["hour_label"]))},
         )
-        fig_vol.update_traces(width=2.4e6)
+        fig_vol.update_xaxes(type="category", tickangle=-35)
         fig_vol = style_figure(
             fig_vol,
             title="Records Ingested per Hour and Source (Bronze extraction time)",
@@ -339,6 +343,8 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
             yaxis_title="Records (log scale)",
             source_note=source_note,
         )
+        fig_vol.update_layout(margin=dict(b=115))
+        fig_vol.layout.annotations[-1].update(y=-0.52)   # source note below the angled hour labels
     else:
         fig_vol = _empty_figure("Volume Over Time", "No ingestion volume rows found.", source_note)
 

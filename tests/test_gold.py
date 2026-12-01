@@ -65,3 +65,14 @@ def test_storytelling_sections_for_the_dashboard(outputs):
     assert trend.groupby("period").entity.nunique().eq(10).all()           # 10 points per poll
     assert set(story[story.section == "top_keywords"].text.str.extract(r"severity: (\w+)")[0]) <= {"low", "medium", "high"}
     assert (story[story.section == "narrative"].entity == "plain_summary").any()
+
+
+def test_lhasa_listing_rows_do_not_count_as_station_nulls(outputs):
+    gov, _ = outputs
+    lh = gov[gov.topic == "lhasa_hazard"]
+    # Listing-only scrapes (no raster values) are excluded from the station-level KPIs ...
+    assert lh[(lh.kpi == "null_rate") & (lh.field == "station_name")].value.iloc[0] == 0.0
+    assert "file_name" not in set(lh.field.dropna())
+    # ... and reported instead as the share of scrapes that returned station hazard values
+    cov = lh[lh.kpi == "lhasa_station_coverage"]
+    assert len(cov) == 1 and 0.0 <= cov.value.iloc[0] <= 100.0
