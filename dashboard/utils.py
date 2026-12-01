@@ -101,8 +101,9 @@ def build_header(
                                 [
                                     dbc.Badge(
                                         audience_badge,
-                                        color="info",
-                                        className="me-2 text-dark fw-semibold",
+                                        color="warning",
+                                        className="me-2 fw-semibold",
+                                        style={"color": "#1E293B"},
                                     ),
                                     dbc.Badge(
                                         "Team 7 · Universidad Distrital Francisco José de Caldas",

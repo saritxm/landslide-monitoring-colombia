@@ -93,8 +93,8 @@ def _build_layout() -> dbc.Container:
                                     dbc.Badge(
                                         "KEY OPERATIONAL INSIGHT (US-01)",
                                         color="warning",
-                                        text_color="dark",
                                         className="mb-2 fw-bold",
+                                        style={"color": "#1E293B"},
                                     ),
                                     html.H5(
                                         "Current Situation Summary",
@@ -103,8 +103,12 @@ def _build_layout() -> dbc.Container:
                                     ),
                                     html.P(
                                         id="story-narrative-text",
-                                        className="mb-0 fs-6",
+                                        className="mb-1 fs-5",
                                         style={"color": "#1E293B"},
+                                    ),
+                                    html.P(
+                                        id="story-narrative-detail",
+                                        className="mb-0 small text-muted",
                                     ),
                                 ],
                                 md=12,
@@ -196,6 +200,16 @@ def _build_layout() -> dbc.Container:
                     ),
                 ]
             ),
+            # Row 1b: Landslide risk over time (one line per city, one point per forecast run)
+            dbc.Row(
+                dbc.Col(
+                    dbc.Card(
+                        dbc.CardBody(dcc.Graph(id="story-risk-trend", config={"displayModeBar": True})),
+                        className="shadow-sm border-0",
+                    ),
+                    className="mb-3",
+                )
+            ),
             # Row 2: Hourly Rainfall Trend + Daily Rainfall vs Historical P90
             dbc.Row(
                 [
@@ -278,6 +292,8 @@ app.layout = _build_layout
 @app.callback(
     Output("story-header-container", "children"),
     Output("story-narrative-text", "children"),
+    Output("story-narrative-detail", "children"),
+    Output("story-risk-trend", "figure"),
     Output("story-risk-donut", "figure"),
     Output("story-risk-map", "figure"),
     Output("story-hourly-trend", "figure"),
@@ -314,19 +330,51 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
     if focus_station not in active_stations and active_stations:
         focus_station = active_stations[0]
 
-    # --- 1. Narrative Summary Card ---
-    narr_rows = df[df["section"] == "narrative"]
-    base_insight = narr_rows["text"].iloc[0] if not narr_rows.empty else "No narrative insight available."
-    if not st_df.empty:
+    # --- 1. Narrative Summary Card: plain language first (functional user), technical detail second ---
+    narr_rows = df[df["section"] == "narrative"].set_index("entity")["text"]
+    narrative = narr_rows.get("plain_summary", narr_rows.get("key_insight", "No narrative insight available."))
+    detail = narr_rows.get("key_insight", "")
+    if not st_df.empty and (dept != "ALL" or risk_lvl != "ALL"):
         top_row = st_df.iloc[0]
-        narrative = (
-            f"{base_insight} Under current view ({len(st_df)} monitoring point(s)), "
-            f"highest alert is {top_row['entity']} ({top_row['department']}) with Landslide Risk Index = "
-            f"{top_row['score']:.2f} ({top_row['risk_level']}), {top_row['p24h_mm']:.1f} mm expected in 24h, "
-            f"and {int(top_row['events_30km'])} documented historical landslides within 30 km."
+        detail = (
+            f"In the current selection ({len(st_df)} cit{'y' if len(st_df) == 1 else 'ies'}), the highest risk is "
+            f"{top_row['entity']} ({top_row['department']}): {top_row['risk_level'].lower()} risk, "
+            f"{top_row['p24h_mm']:.0f} mm of rain expected in the next 24 h, "
+            f"{int(top_row['events_30km'])} past landslides within 30 km."
+        )
+    elif st_df.empty:
+        detail = "No city matches the selected department and alert level."
+
+    # --- 1b. Risk over time (analogue of the sentiment trend) ---
+    tr = df[(df["section"] == "risk_trend") & (df["metric"] == "score")].copy()
+    if active_stations:
+        tr = tr[tr["entity"].isin(active_stations)]
+    if not tr.empty:
+        tr["period"] = pd.to_datetime(tr["period"])
+        tr = tr.sort_values("period")
+        fig_trend = px.line(
+            tr, x="period", y="value", color="entity", markers=True,
+            labels={"value": "Risk score", "period": "Forecast run (UTC)", "entity": "City"},
+            hover_data={"text": True},
+        )
+        fig_trend.add_hrect(y0=0.70, y1=1.0, fillcolor=RISK_COLORS["HIGH"], opacity=0.08, line_width=0)
+        fig_trend.add_hrect(y0=0.40, y1=0.70, fillcolor=RISK_COLORS["MEDIUM"], opacity=0.10, line_width=0)
+        fig_trend.add_hrect(y0=0.0, y1=0.40, fillcolor=RISK_COLORS["LOW"], opacity=0.06, line_width=0)
+        fig_trend.add_hline(y=0.40, line_dash="dot", line_color=RISK_COLORS["MEDIUM"],
+                            annotation_text="Medium risk from 0.40", annotation_position="top left")
+        fig_trend.add_hline(y=0.70, line_dash="dot", line_color=RISK_COLORS["HIGH"],
+                            annotation_text="High risk from 0.70", annotation_position="top left")
+        fig_trend.update_yaxes(range=[0, 1])
+        fig_trend = style_figure(
+            fig_trend,
+            title="How the Landslide Risk Has Changed with Each Forecast Update (US-01)",
+            xaxis_title="Forecast run (UTC)",
+            yaxis_title="Risk score (0 = none, 1 = maximum)",
+            source_note=source_note,
+            height=420,
         )
     else:
-        narrative = f"{base_insight} (No monitoring points match the active department/risk filter.)"
+        fig_trend = _empty_figure("Risk over time", "No risk history in the Gold file.", source_note)
 
     # --- 2. Risk Level Distribution Donut Chart (Green=LOW, Amber=MEDIUM, Red=HIGH) ---
     if not st_df.empty:
@@ -438,6 +486,7 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
             except ValueError:
                 p90_val = None
 
+        daily_df["period"] = pd.to_datetime(daily_df["period"]).dt.strftime("%b %d")
         fig_daily = px.bar(
             daily_df,
             x="period",
@@ -466,19 +515,9 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
         fig_daily = _empty_figure("Daily Rainfall vs. History", "No daily comparison data.", source_note)
 
     # --- 6. Source Comparison Chart (API Rainfall Ratio vs Scraping LHASA Hazard) ---
-    if not st_df.empty:
-        comp = st_df[["entity", "ratio_vs_p90", "h_lhasa"]].copy()
-        comp["Open-Meteo API (5d Rain / Hist P90)"] = comp["ratio_vs_p90"].fillna(0.0)
-        comp["NASA LHASA Scraping (Hazard Index 0-1)"] = comp["h_lhasa"].fillna(0.0)
-        comp_long = comp.melt(
-            id_vars="entity",
-            value_vars=[
-                "Open-Meteo API (5d Rain / Hist P90)",
-                "NASA LHASA Scraping (Hazard Index 0-1)",
-            ],
-            var_name="Data Source Signal",
-            value_name="Normalized Signal",
-        )
+    comp_long = df[(df["section"] == "source_comparison") & (df["entity"].isin(active_stations))].rename(
+        columns={"text": "Data Source Signal", "value": "Normalized Signal"})
+    if not comp_long.empty:
         fig_src = px.bar(
             comp_long,
             x="entity",
@@ -486,16 +525,17 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
             color="Data Source Signal",
             barmode="group",
             color_discrete_map={
-                "Open-Meteo API (5d Rain / Hist P90)": PALETTE["blue"],
-                "NASA LHASA Scraping (Hazard Index 0-1)": PALETTE["amber"],
+                "Open-Meteo API (rainfall)": PALETTE["blue"],
+                "NASA LHASA (web scraping)": PALETTE["purple"],
             },
         )
         fig_src.update_xaxes(tickangle=-30)
+        fig_src.update_yaxes(range=[0, 1])
         fig_src = style_figure(
             fig_src,
-            title="Source Comparison: Open-Meteo API Rainfall Anomaly vs. NASA LHASA Scraping",
-            xaxis_title="Andean Monitoring Point",
-            yaxis_title="Normalized Hazard Signal (ratio / index)",
+            title="Do the Two Live Sources Agree? Rainfall API vs. NASA Hazard Map (US-01)",
+            xaxis_title="City",
+            yaxis_title="Danger signal (0 = none, 1 = maximum)",
             source_note=source_note,
         )
     else:
@@ -507,24 +547,30 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
         kw_piv = kw_df.pivot_table(index="entity", columns="metric", values="value", aggfunc="first").reset_index()
         kw_piv = kw_piv.sort_values("freq", ascending=False).head(12).sort_values("freq", ascending=True)
         kw_piv["avg_fatalities"] = kw_piv["avg_fatalities"].fillna(0.0)
+        sev = kw_df[kw_df["metric"] == "freq"].set_index("entity")["text"].str.extract(r"severity: (\w+)")[0]
+        kw_piv["Severity"] = kw_piv["entity"].map(sev).map(
+            {"low": "Low (< 3 deaths per event)", "medium": "Medium (3–10)", "high": "High (≥ 10)"})
         fig_kw = px.bar(
             kw_piv,
             x="freq",
             y="entity",
             orientation="h",
-            color="avg_fatalities",
+            color="Severity",
             text=kw_piv["freq"].map(lambda v: f"{int(v)}"),
-            color_continuous_scale=[PALETTE["teal"], PALETTE["amber"], PALETTE["red"]],
-            labels={"avg_fatalities": "Mean Fatalities / Event"},
+            color_discrete_map={"Low (< 3 deaths per event)": RISK_COLORS["LOW"], "Medium (3–10)": RISK_COLORS["MEDIUM"],
+                                "High (≥ 10)": RISK_COLORS["HIGH"]},
+            hover_data={"avg_fatalities": ":.1f"},
+            labels={"avg_fatalities": "Mean deaths per event", "freq": "Mentions", "entity": "Word"},
         )
         fig_kw.update_traces(textposition="outside", cliponaxis=False)
+        fig_kw.update_yaxes(categoryorder="total ascending")   # keep frequency order across colours
         fig_kw = style_figure(
             fig_kw,
-            title="Top Landslide Narrative Keywords Colored by Mean Fatalities (US-04)",
-            xaxis_title="Mention Frequency in Narratives (count)",
-            yaxis_title="Keyword",
+            title="Words Most Used to Describe Past Landslides, by How Deadly Those Events Were (US-04)",
+            xaxis_title="Mentions in the landslide reports (count)",
+            yaxis_title="Word",
             source_note=source_note,
-            show_legend=False,
+            show_legend=True,
         )
     else:
         fig_kw = _empty_figure("Top Keywords", "No keyword aggregations found.", source_note)
@@ -553,33 +599,34 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
         fig_yr = _empty_figure("Historical Landslide Activity", "No yearly data available.", source_note)
 
     # --- 9. Landslides by Trigger ---
-    tr_df = df[(df["section"] == "landslides_by_trigger") & (df["metric"] == "events")].copy()
-    tr_df["entity"] = tr_df["entity"].fillna("unknown")
-    tr_df = tr_df.sort_values("value", ascending=True)
-    if not tr_df.empty:
+    mo_df = df[(df["section"] == "landslides_by_month") & (df["metric"] == "events")].copy()
+    if not mo_df.empty:
+        months = {f"{i:02d}": m for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                                                         "Sep", "Oct", "Nov", "Dec"], start=1)}
+        mo_df = mo_df.set_index("entity").reindex(list(months)).fillna({"value": 0}).reset_index()
+        mo_df["Month"] = mo_df["entity"].map(months)
+        mo_df["Season"] = mo_df["entity"].isin(["04", "05", "10", "11", "12"]).map(
+            {True: "Rainy seasons (Apr–May, Oct–Dec)", False: "Other months"})
         fig_tr = px.bar(
-            tr_df,
-            x="value",
-            y="entity",
-            orientation="h",
-            text=tr_df["value"].map(lambda v: f"{int(v)}"),
-            color_discrete_sequence=[PALETTE["red"]],
+            mo_df, x="Month", y="value", color="Season", text=mo_df["value"].map(lambda v: f"{int(v)}"),
+            color_discrete_map={"Rainy seasons (Apr–May, Oct–Dec)": PALETTE["blue"], "Other months": PALETTE["slate"]},
         )
         fig_tr.update_traces(textposition="outside", cliponaxis=False)
         fig_tr = style_figure(
             fig_tr,
-            title="Historical Landslides by Reported Trigger (US-04)",
-            xaxis_title="Recorded Events (count)",
-            yaxis_title="Trigger Category",
+            title="When in the Year Landslides Happen (2007–2017, US-04)",
+            xaxis_title="Month",
+            yaxis_title="Recorded landslides (count)",
             source_note=source_note,
-            show_legend=False,
         )
     else:
-        fig_tr = _empty_figure("Landslides by Trigger", "No trigger breakdown available.", source_note)
+        fig_tr = _empty_figure("Landslides by month", "No monthly breakdown available.", source_note)
 
     return (
         header,
         narrative,
+        detail,
+        fig_trend,
         fig_donut,
         fig_map,
         fig_hr,

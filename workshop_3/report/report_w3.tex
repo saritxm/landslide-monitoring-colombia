@@ -19,7 +19,7 @@
 \begin{center}
 {\large\bfseries UNIVERSIDAD DISTRITAL FRANCISCO JOSÉ DE CALDAS}\\
 Faculty of Engineering --- Systems Engineering\\[0.4em]
-\textsc{Programming for Data Analysis --- Semester 2026-II}\\
+\textsc{Programming for Data Analysis --- Semester 2026-I}\\
 \textit{Professor: Carlos Andrés Sierra, M.Sc.}\\[2em]
 {\LARGE\color{udblue} Workshop No. 3: Silver-to-Gold Pipeline, Governance KPIs, and Storytelling Definition}\\[1em]
 {\large\bfseries Distributed Gold-Layer Analytics with PySpark for Rainfall-Triggered Landslide Risk Monitoring in Colombia}\\[1.2em]
@@ -198,7 +198,7 @@ with LOW $<0.40\le$ MEDIUM $<0.70\le$ HIGH. Because each forecast poll covers fi
 days), the antecedent term compares five-day sums on both sides instead of the seven-day sums planned in Workshop \#1;
 $P^{5d,\text{hist}}_{90}$ is computed from ERA5 2016--2025 for the same calendar month, excluding anomalous station-years.
 
-\subsection{Results of the latest run (2026-11-21 12:23 UTC)}
+\subsection[Results of the latest run (2026-11-21 17:23 UTC)]{Results of the latest run (2026-11-21 17:23 UTC)\protect\footnote{Corrected in the final delivery: the first version printed 12:23 UTC because the Gold job converted the poll time to the local time zone (UTC$-5$) when collecting it from Spark. The bug was fixed in Workshop~\#4 (Section 2 of that report); all values are unchanged.}}
 \begin{table}[H]\centering\small
 \caption{LRI per monitoring point (LOW: 9, MEDIUM: 1, HIGH: 0)}
 \begin{tabular}{lcrrrrrrrr}\toprule
@@ -214,7 +214,7 @@ Pereira & LOW & 0.17 & 1.4 & 31.7 & 93.4 & 0.34 & 0.01 & 2 & 13 \\
 Mocoa & LOW & 0.12 & 4.7 & 22.7 & 107.8 & 0.21 & 0.02 & 1 & 329 \\
 Villavicencio & LOW & 0.05 & 1.1 & 8.5 & 77.3 & 0.11 & 0.01 & 0 & -- \\
 \bottomrule\end{tabular}\end{table}
-\noindent\textbf{Key insight.} Latest forecast (2026-11-21 12:23 UTC): 10 monitoring points; highest risk at Pasto (score 0.51, MEDIUM). Rain relative to history is highest at Pasto: 107 mm in 5 days = 99\% of the November 5-day P90 (109 mm).
+\noindent\textbf{Key insight.} Latest forecast (2026-11-21 17:23 UTC): 10 monitoring points; highest risk at Pasto (score 0.51, MEDIUM). Rain relative to history is highest at Pasto: 107 mm in 5 days = 99\% of the November 5-day P90 (109 mm).
 \begin{table}[H]\centering\small
 \begin{minipage}{0.48\textwidth}\centering
 \caption{Top keywords and mean fatalities}\begin{tabular}{lrr}\toprule Keyword & Freq. & Mean deaths\\\midrule

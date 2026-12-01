@@ -57,6 +57,18 @@ lang = gov[gov.kpi == "language_share"].set_index("detail").value
 dup = g("duplicate_rate_before", "rainfall")
 ing = g("ingestion_compliance", "rainfall")
 period = story[story.section == "station_risk"].period.iloc[0]
+# Final delivery fix: the Workshop #3 Gold file labelled the poll 5 h early (time-zone bug fixed in
+# Workshop #4). The label is rebuilt from the lineage of the Silver rainfall files used by that run.
+_polls = []
+for _f in (SILVER / "rainfall").glob("*.parquet"):
+    if _f.name <= "rainfall_" + gov_file.stem.split("_", 1)[1] + ".parquet":
+        import pyarrow.parquet as _pq
+        _polls += json.loads(_pq.read_schema(_f).metadata[b"bronze_source_files"])
+if _polls:
+    _st = max("".join(x.rsplit("_", 2)[-2:])[:14] for x in _polls)
+    _fixed = f"{_st[:4]}-{_st[4:6]}-{_st[6:8]} {_st[8:10]}:{_st[10:12]} UTC"
+    story.loc[story.section == "narrative", "text"] = story.loc[story.section == "narrative", "text"].str.replace(period, _fixed, regex=False)
+    period = _fixed
 insight = story[story.section == "narrative"].text.iloc[0]
 sec = story.section.value_counts()
 top = risk.iloc[0]
@@ -95,7 +107,7 @@ TEX = rf"""\documentclass[11pt,a4paper]{{article}}
 \begin{{center}}
 {{\large\bfseries UNIVERSIDAD DISTRITAL FRANCISCO JOSÉ DE CALDAS}}\\
 Faculty of Engineering --- Systems Engineering\\[0.4em]
-\textsc{{Programming for Data Analysis --- Semester 2026-II}}\\
+\textsc{{Programming for Data Analysis --- Semester 2026-I}}\\
 \textit{{Professor: Carlos Andrés Sierra, M.Sc.}}\\[2em]
 {{\LARGE\color{{udblue}} Workshop No. 3: Silver-to-Gold Pipeline, Governance KPIs, and Storytelling Definition}}\\[1em]
 {{\large\bfseries Distributed Gold-Layer Analytics with PySpark for Rainfall-Triggered Landslide Risk Monitoring in Colombia}}\\[1.2em]

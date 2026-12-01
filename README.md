@@ -101,7 +101,7 @@ datalake_gold/governance_*.parquet   datalake_gold/storytelling_*.parquet
 ├── workshop_3/                                # Workshop #3 deliverables (LaTeX report & figures)
 ├── workshop_4/                                # Workshop #4 deliverables (report PDF & screenshots)
 ├── docker-compose.yml                         # Airflow + PostgreSQL containerized stack
-├── Dockerfile                                 # Custom Airflow 2.9.2 + OpenJDK 17 + PySpark 3.5.3 image
+├── Dockerfile                                 # Custom Airflow 2.9.2 + OpenJDK 17 + PySpark 3.5.1 image
 └── requirements.txt                           # Python dependencies (pipeline + Dash/Plotly)
 ```
 
@@ -150,14 +150,14 @@ Open **two separate terminals** in the repository root (with `.venv` activated) 
 python dashboard/governance_app.py
 ```
 - Accessible at **`http://localhost:8050`**
-- Displays KPI summary cards (total records, null rates, duplicate reduction, schema compliance), null rate bar chart by severity, daily volume over time, outlier/quality flag rates, SLA compliance chart, and an interactive threshold table. Includes auto-refresh (60s) and a **Refresh Gold Data** button.
+- Displays KPI summary cards (total records, null rate of the fields in use, duplicate reduction, schema compliance), null rate bar chart by severity, records ingested per hour and source, outlier/quality flag rates, ingestion and schema compliance, and an interactive table with every KPI, its threshold and its status (thresholds are computed in the Gold layer). Includes auto-refresh (60 s) and a **Refresh Gold Data** button.
 
 ```bash
 # Terminal 2 — Andean Landslide Risk Monitor (Functional User: UNGRD Analyst · US-01 to US-04)
 python dashboard/storytelling_app.py
 ```
 - Accessible at **`http://localhost:8051`**
-- Displays the operational situation summary card, interactive filters (Department, Alert Level, Focus Station), semantic risk distribution donut (`LOW`=green, `MEDIUM`=amber, `HIGH`=red), interactive spatial risk map with historical landslides within 30 km, hourly rainfall trend, daily rainfall vs. 10-year historical P90, multi-source signal comparison (Open-Meteo API vs. NASA LHASA scraping), top narrative keywords colored by mean fatalities, and historical landslide activity/triggers.
+- Displays a plain-language situation summary, interactive filters (Department, Alert Level, Focus Station), risk-level donut (`LOW`=green, `MEDIUM`=amber, `HIGH`=red), spatial risk map with historical landslides within 30 km, **landslide risk over time** (one line per city, one point per forecast run), hourly rainfall, daily rainfall vs. the 10-year historical P90, source comparison (Open-Meteo API vs. NASA LHASA scraping), keywords coloured by how deadly the events were, and landslide activity per year and per month.
 
 ---
 

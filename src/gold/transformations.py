@@ -77,6 +77,8 @@ GOV_SCHEMA = T.StructType([
     T.StructField("field", T.StringType()), T.StructField("period", T.StringType()),
     T.StructField("value", T.DoubleType()), T.StructField("unit", T.StringType()),
     T.StructField("detail", T.StringType()),
+    T.StructField("threshold", T.DoubleType()), T.StructField("threshold_rule", T.StringType()),
+    T.StructField("status", T.StringType()),
 ])
 STORY_SCHEMA = T.StructType([
     T.StructField("section", T.StringType()), T.StructField("user_story", T.StringType()),
@@ -117,8 +119,40 @@ def _rows(spark, rows: List[tuple], schema) -> DataFrame:
     return spark.createDataFrame(rows, schema)
 
 
+# Workshop #4: target per KPI, so the governance dashboard can show value vs. threshold.
+# (rule, threshold); "monitor" = tracked without a target (expected by design or informative).
+# Fields the pipeline relies on; other catalog columns (photo_link, notes, ...) are informative only.
+USED_FIELDS = {"precipitation_mm", "soil_moisture_m3m3", "timestamp", "latitude", "longitude", "station_name",
+               "precip_24h_mm", "date_utc", "event_id", "timestamp_utc", "fatality_count", "country_name",
+               "landslide_trigger", "landslide_size", "raw_text_narrative", "lhasa_max", "lhasa_p90", "nominal_issue_time"}
+THRESHOLDS = {
+    ("duplicate_rate_after", None): ("<=", 0.0), ("schema_compliance_rate", None): (">=", 99.0),
+    ("outlier_rate", None): ("<=", 10.0), ("ingestion_compliance", None): (">=", 90.0),
+    ("anomalous_station_year", None): ("<=", 0.0),
+    ("flag_rate", "country_missing"): ("<=", 10.0), ("flag_rate", "fatality_missing"): ("<=", 10.0),
+    ("flag_rate", "soil_moisture_imputed"): ("<=", 5.0), ("flag_rate", "precip_24h_missing"): ("<=", 1.0),
+    ("freshness_hours", "rainfall"): ("<=", 2.0), ("freshness_hours", "lhasa_hazard"): ("<=", 48.0),
+}
+
+
+def _threshold(kpi, topic, field, value):
+    if kpi == "null_rate":
+        rule = ("<=", 0.0) if field in sum(REQUIRED.values(), []) else ("<=", 10.0) if field in USED_FIELDS else None
+    elif kpi == "freshness_hours":
+        rule = THRESHOLDS.get((kpi, topic))
+    else:
+        rule = THRESHOLDS.get((kpi, field)) or THRESHOLDS.get((kpi, None))
+    if rule is None or value is None:
+        return None, "monitor", "MONITOR"
+    op, thr = rule
+    ok = value <= thr + 1e-9 if op == "<=" else value >= thr - 1e-9
+    return thr, f"{op} {thr:g}", "OK" if ok else "ALERT"
+
+
 def _gov(kpi, topic, value, unit, field=None, period=None, detail=None):
-    return (kpi, topic, field, period, None if value is None else float(value), unit, detail)
+    value = None if value is None else float(value)
+    thr, rule, status = _threshold(kpi, topic, field, value)
+    return (kpi, topic, field, period, value, unit, detail, thr, rule, status)
 
 
 def _haversine_km(lat1, lon1, lat2, lon2):
@@ -126,6 +160,12 @@ def _haversine_km(lat1, lon1, lat2, lon2):
     dlon = F.radians(lon2 - lon1)
     a = F.sin(dlat / 2) ** 2 + F.cos(F.radians(lat1)) * F.cos(F.radians(lat2)) * F.sin(dlon / 2) ** 2
     return F.lit(2 * 6371.0) * F.asin(F.sqrt(a))
+
+
+def _utc_lit(ts: datetime):
+    """Timestamp literal parsed by Spark in the session zone (UTC). F.lit(datetime) is converted
+    with the Python process's local zone, which shifted computed_at_utc by +5 h in Colombia."""
+    return F.to_timestamp(F.lit(ts.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
 
 
 def _poll_time(col):
@@ -163,9 +203,11 @@ def build_governance(spark: SparkSession, frames: Dict[str, DataFrame], run_time
         files = df.select("_bronze_source_file").distinct().count()
         rows.append(_gov("volume_rows", topic, n, "rows"))
         rows.append(_gov("volume_bronze_files", topic, files, "files"))
-        # Volume per processing day
-        for r in df.groupBy(F.date_format("_processed_at_utc", "yyyy-MM-dd").alias("d")).count().collect():
-            rows.append(_gov("volume_rows_per_day", topic, r["count"], "rows", period=r["d"]))
+        # Volume over time: rows per ingestion hour (the Bronze extraction stamp in the file name).
+        # Workshop #3 grouped by processing day, which put every row on the same day.
+        ing = df.withColumn("h", F.date_format(F.date_trunc("hour", _poll_time("_bronze_source_file")), "yyyy-MM-dd HH:00"))
+        for r in ing.groupBy("h").agg(F.count("*").alias("n"), F.countDistinct("_bronze_source_file").alias("f")).collect():
+            rows.append(_gov("volume_rows_per_ingestion_hour", topic, r["n"], "rows", period=r["h"], detail=f"{r['f']} Bronze file(s)"))
         # Null rate per field (empty strings count as null)
         simple = [f.name for f in df.schema.fields if not isinstance(f.dataType, T.ArrayType)]
         exprs = []
@@ -240,6 +282,11 @@ def build_governance(spark: SparkSession, frames: Dict[str, DataFrame], run_time
                          F.unix_timestamp(F.date_trunc("hour", F.min("p")))) / 3600 + 1).cast("int").alias("expected")).collect()[0]
         rows.append(_gov("ingestion_compliance", "rainfall", 100.0 * st["actual"] / st["expected"], "%",
                          detail=f"{st['actual']} of {st['expected']} expected hourly polls between {st['first']} and {st['last']} UTC"))
+        # Operational view: polls in the 24 hours before the newest one (expected 24)
+        last24 = polls.join(polls.agg(F.max("p").alias("mx")), F.col("p") > F.col("mx") - F.expr("INTERVAL 24 HOURS")) \
+            .agg(F.countDistinct(F.date_trunc("hour", "p")).alias("n")).collect()[0]["n"]
+        rows.append(_gov("ingestion_compliance", "rainfall", 100.0 * last24 / 24, "%", field="last_24h",
+                         detail=f"{last24} of 24 hourly polls in the 24 h before the newest poll"))
     if "rainfall_historical" in frames:
         years = frames["rainfall_historical"].select("year").distinct().count()
         rows.append(_gov("ingestion_compliance", "rainfall_historical", 100.0 * years / 10, "%", detail=f"{years} of 10 backfill years (2016-2025)"))
@@ -252,7 +299,7 @@ def build_governance(spark: SparkSession, frames: Dict[str, DataFrame], run_time
                          detail=f"{nulls_7d} nulls (Silver computed it per yearly file and left 600)"))
 
     gov = _rows(spark, rows, GOV_SCHEMA)
-    return gov.withColumn("computed_at_utc", F.lit(run_time.replace(tzinfo=None)).cast("timestamp"))
+    return gov.withColumn("computed_at_utc", _utc_lit(run_time))
 
 
 # ------------------------------------------------------------------------------- storytelling
@@ -264,8 +311,14 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
                                  else F.lit(None).cast(f.dataType).alias(f.name) for f in STORY_SCHEMA.fields]))
 
     rain = latest_rainfall(frames["rainfall"])
-    latest_poll = rain.agg(F.max("poll_time")).collect()[0][0]
-    current = rain.filter(F.col("poll_time") == F.lit(latest_poll))
+    # Workshop #4 fix: collect() turns Spark timestamps into the container's local time (-5 h in
+    # Colombia), which made Workshop #3 label the latest poll 12:23 instead of 17:23 UTC. The poll is
+    # selected with a join and its label/month are formatted inside Spark (session time zone UTC).
+    lp = rain.agg(F.max("poll_time").alias("lp"),
+                  F.date_format(F.max("poll_time"), "yyyy-MM-dd HH:mm 'UTC'").alias("label"),
+                  F.month(F.max("poll_time")).alias("m"),
+                  F.date_format(F.max("poll_time"), "MMMM").alias("month_name")).collect()[0]
+    current = rain.join(rain.agg(F.max("poll_time").alias("lp")), F.col("poll_time") == F.col("lp")).drop("lp")
     stations = current.groupBy("station_name").agg(F.first("department").alias("department"),
                                                    F.first("latitude").alias("latitude"),
                                                    F.first("longitude").alias("longitude"))
@@ -276,7 +329,7 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
     pant = current.groupBy("station_name").agg(F.sum("precipitation_mm").alias("p_ant_mm"),
                                                F.max("precipitation_mm").alias("max_hourly_mm"))
     # Historical 90th percentile of 5-day rainfall for the same calendar month (ERA5, anomalous years excluded)
-    month = latest_poll.month
+    month = lp["m"]
     hist = era5_with_flags(frames["rainfall_historical"]).filter(~F.col("anomalous_year"))
     clim = hist.filter(F.month("date_utc") == month).groupBy("station_name").agg(
         F.percentile_approx("p_ant_mm", 0.9).alias("p90_ant_hist_mm"),
@@ -302,7 +355,49 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
             .withColumn("level", F.when(F.col("score") >= 0.70, "HIGH").when(F.col("score") >= 0.40, "MEDIUM").otherwise("LOW"))
             .withColumn("ratio_vs_p90", F.col("p_ant_mm") / F.col("p90_ant_hist_mm"))
             .cache())
-    period = latest_poll.strftime("%Y-%m-%d %H:%M UTC")
+    period = lp["label"]
+    month_name = lp["month_name"]
+
+    # Workshop #4 - risk trend: the same LRI computed for every forecast poll kept in Silver
+    allp = frames["rainfall"].withColumn("poll_time", _poll_time("_bronze_source_file"))
+    p24_all = allp.filter((F.col("timestamp") > F.col("poll_time")) &
+                          (F.col("timestamp") <= F.col("poll_time") + F.expr("INTERVAL 24 HOURS"))) \
+        .groupBy("station_name", "poll_time").agg(F.sum("precipitation_mm").alias("p24h_mm"))
+    pant_all = allp.groupBy("station_name", "poll_time").agg(F.sum("precipitation_mm").alias("p_ant_mm"))
+    clim_all = hist.groupBy("station_name", F.month("date_utc").alias("m")).agg(
+        F.percentile_approx("p_ant_mm", 0.9).alias("p90_ant_hist_mm"))
+    lh_all = lhasa.select("station_name", F.col("lhasa_p90").alias("h_lhasa"), "nominal_issue_time")
+    trend = (pant_all.join(p24_all, ["station_name", "poll_time"], "left")
+             .withColumn("m", F.month("poll_time")).join(clim_all, ["station_name", "m"], "left")
+             .join(lh_all, "station_name", "left").filter(F.col("nominal_issue_time").isNull() | (F.col("nominal_issue_time") <= F.col("poll_time")))
+             .withColumn("_rk", F.row_number().over(Window.partitionBy("station_name", "poll_time").orderBy(F.col("nominal_issue_time").desc_nulls_last())))
+             .filter("_rk = 1").join(near_agg.select("station_name", "events_30km"), "station_name", "left").fillna({"events_30km": 0})
+             .withColumn("score", F.lit(W_P24) * F.least(F.lit(1.0), F.coalesce("p24h_mm", F.lit(0.0)) / P24_REF_MM)
+                         + F.lit(W_PANT) * F.least(F.lit(1.0), F.col("p_ant_mm") / F.col("p90_ant_hist_mm"))
+                         + F.lit(W_LHASA) * F.coalesce(F.col("h_lhasa"), F.lit(0.0))
+                         + F.lit(W_HIST) * F.least(F.lit(1.0), F.col("events_30km") / HIST_REF_EVENTS))
+             .withColumn("level", F.when(F.col("score") >= 0.70, "HIGH").when(F.col("score") >= 0.40, "MEDIUM").otherwise("LOW")))
+    for metric in ["score", "p_ant_mm", "p24h_mm"]:
+        add(trend.select(F.lit("risk_trend").alias("section"), F.lit("US-01").alias("user_story"),
+                         F.col("station_name").alias("entity"), F.date_format("poll_time", "yyyy-MM-dd HH:mm").alias("period"),
+                         F.lit(metric).alias("metric"), F.col(metric).cast("double").alias("value"), F.col("level").alias("text")))
+    # Workshop #4 - source comparison: what the API (rainfall) and the scraped LHASA nowcast say per point
+    comp = risk.withColumn("rain_signal", (F.least(F.lit(1.0), F.col("p24h_mm") / P24_REF_MM)
+                                           + F.least(F.lit(1.0), F.col("ratio_vs_p90"))) / 2) \
+        .withColumn("lhasa_signal", F.coalesce(F.col("h_lhasa"), F.lit(0.0)))
+    for metric, label in [("rain_signal", "Open-Meteo API (rainfall)"), ("lhasa_signal", "NASA LHASA (web scraping)")]:
+        add(comp.select(F.lit("source_comparison").alias("section"), F.lit("US-01").alias("user_story"),
+                        F.col("station_name").alias("entity"), F.lit(period).alias("period"), F.lit(metric).alias("metric"),
+                        F.col(metric).cast("double").alias("value"), F.lit(label).alias("text")))
+    vol_rows = []
+    for topic, label in [("rainfall", "Open-Meteo forecast (API)"), ("lhasa_hazard", "NASA LHASA (web scraping)"),
+                         ("landslides", "NASA landslide catalog (file)"), ("rainfall_historical", "ERA5 archive (API)")]:
+        if topic in frames:
+            fr = frames[topic]
+            vol_rows.append(("source_volume", "US-06", label, None, None, None, None, "rows", float(fr.count()), topic))
+            vol_rows.append(("source_volume", "US-06", label, None, None, None, None, "bronze_files",
+                             float(fr.select("_bronze_source_file").distinct().count()), topic))
+    add(_rows(spark, vol_rows, STORY_SCHEMA))
     for metric, us in [("score", "US-01"), ("p24h_mm", "US-02"), ("p_ant_mm", "US-02"), ("max_hourly_mm", "US-02"),
                        ("p90_ant_hist_mm", "US-03"), ("p50_ant_hist_mm", "US-03"), ("ratio_vs_p90", "US-03"),
                        ("h_lhasa", "US-01"), ("events_30km", "US-04"), ("fatalities_30km", "US-04")]:
@@ -340,7 +435,8 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
                          F.lit(metric).alias("metric"), F.col(metric).alias("value")))
     # Historical landslides: per year, trigger, size and department (with known fatalities)
     gl = frames["landslides"].withColumn("year", F.year("timestamp_utc"))
-    for section, col in [("landslides_by_year", "year"), ("landslides_by_trigger", "landslide_trigger"),
+    gl = gl.withColumn("month", F.format_string("%02d", F.month("timestamp_utc")))
+    for section, col in [("landslides_by_year", "year"), ("landslides_by_month", "month"), ("landslides_by_trigger", "landslide_trigger"),
                          ("landslides_by_size", "landslide_size"), ("landslides_by_department", "admin_division_name")]:
         agg = gl.groupBy(F.col(col).cast("string").alias("entity")).agg(
             F.count("*").alias("events"), F.sum("fatality_count").alias("fatalities"),
@@ -365,10 +461,13 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
     kw = words.groupBy("w").agg(F.count("*").alias("freq"), F.countDistinct("event_id").alias("events"),
                                 F.avg("fatality_count").alias("avg_fatalities")) \
         .orderBy(F.col("freq").desc(), "w").limit(25)
+    # Severity class of each keyword (the analogue of keyword sentiment): mean deaths of the events using it
+    kw = kw.withColumn("severity", F.when(F.col("avg_fatalities") >= 10, "high").when(F.col("avg_fatalities") >= 3, "medium")
+                       .otherwise("low"))
     for metric in ["freq", "avg_fatalities"]:
         add(kw.select(F.lit("top_keywords").alias("section"), F.lit("US-04").alias("user_story"),
                       F.col("w").alias("entity"), F.lit(metric).alias("metric"), F.col(metric).cast("double").alias("value"),
-                      F.format_string("in %d events", "events").alias("text")))
+                      F.concat(F.lit("severity: "), F.col("severity"), F.format_string("; in %d events", "events")).alias("text")))
     bi = tok.filter(F.size("t") > 1).select(
         F.explode(F.expr("transform(sequence(0, size(t) - 2), i -> concat(t[i], ' ', t[i + 1]))")).alias("b"))
     big = bi.groupBy("b").count().orderBy(F.col("count").desc(), "b").limit(20)
@@ -379,14 +478,22 @@ def build_storytelling(spark: SparkSession, frames: Dict[str, DataFrame], run_ti
     wettest = risk.orderBy(F.col("ratio_vs_p90").desc_nulls_last()).first()
     insight = (f"Latest forecast ({period}): {n_st} monitoring points; highest risk at {top['station_name']} "
                f"(score {top['score']:.2f}, {top['level']}). Rain relative to history is highest at {wettest['station_name']}: "
-               f"{wettest['p_ant_mm']:.0f} mm in 5 days = {wettest['ratio_vs_p90']:.0%} of the November 5-day P90 "
+               f"{wettest['p_ant_mm']:.0f} mm in 5 days = {wettest['ratio_vs_p90']:.0%} of the {month_name} 5-day P90 "
                f"({wettest['p90_ant_hist_mm']:.0f} mm).")
-    add(_rows(spark, [("narrative", "US-01", "key_insight", None, None, None, period, "text", None, insight)], STORY_SCHEMA))
+    counts = {lvl: risk.filter(F.col("level") == lvl).count() for lvl in ["LOW", "MEDIUM", "HIGH"]}
+    status = ("No monitored city is at high landslide risk right now." if counts["HIGH"] == 0 else
+              f"{counts['HIGH']} monitored cit{'y is' if counts['HIGH'] == 1 else 'ies are'} at HIGH landslide risk right now.")
+    plain = (f"{status} The place to watch is {top['station_name']} ({top['level'].lower()} risk): it has received "
+             f"{top['p_ant_mm']:.0f} mm of rain in the last five days and forecast, {top['ratio_vs_p90']:.0%} of what its "
+             f"wettest {month_name} weeks bring, and {int(top['events_30km'])} landslides were recorded within 30 km "
+             f"between 2007 and 2017.")
+    add(_rows(spark, [("narrative", "US-01", "key_insight", None, None, None, period, "text", None, insight),
+                      ("narrative", "US-01", "plain_summary", None, None, None, period, "text", None, plain)], STORY_SCHEMA))
 
     story = parts[0]
     for p in parts[1:]:
         story = story.unionByName(p)
-    return story.withColumn("computed_at_utc", F.lit(run_time.replace(tzinfo=None)).cast("timestamp"))
+    return story.withColumn("computed_at_utc", _utc_lit(run_time))
 
 
 # ----------------------------------------------------------------------------------- persist

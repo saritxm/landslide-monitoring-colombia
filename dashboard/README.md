@@ -19,12 +19,12 @@ Both web applications are built with **Plotly Dash** and **Dash Bootstrap Compon
 
 - **Data Source:** Latest `datalake_gold/governance_*.parquet` (auto-refreshes every 60 seconds or on demand via the **Refresh Gold Data** button).
 - **Components:**
-  - **KPI Summary Cards:** Total Silver records, mean/max column null rate, duplicate rate before vs. after Gold deduplication, and schema compliance rate.
+  - **KPI Summary Cards:** Total Silver records, mean null rate of the fields the pipeline uses (and the worst one), duplicate rate before vs. after Gold deduplication, and schema compliance rate.
   - **Null Rate Bar Chart:** Horizontal bar chart of field null/empty rates ordered by severity.
-  - **Volume Over Time Chart:** Daily ingested record volume across processing dates by source topic.
+  - **Volume Over Time Chart:** Records ingested per hour and source (Bronze extraction time, log scale).
   - **Outlier & Quality Flag Rate Chart:** Percentage of records flagged by IQR/Z-score statistical rules and domain quality checks.
-  - **Pipeline Compliance Chart:** Ingestion schedule compliance and schema/physical-bounds compliance against a 90% SLA threshold.
-  - **Data Quality Summary Table:** Interactive, sortable, and filterable table comparing every governance KPI against defined operational thresholds (`PASS`, `WARN`, `ALERT`).
+  - **Pipeline Compliance Chart:** Ingestion schedule compliance (whole window and last 24 h) and schema/physical-bounds compliance against a 90% target.
+  - **Data Quality Summary Table:** Interactive, sortable, and filterable table of every governance KPI with the threshold and status computed in the Gold layer (`ALERT` first, then `PASS`, then `MONITOR` for KPIs tracked without a target).
 
 ---
 
@@ -32,15 +32,16 @@ Both web applications are built with **Plotly Dash** and **Dash Bootstrap Compon
 
 - **Data Source:** Latest `datalake_gold/storytelling_*.parquet`.
 - **Components:**
-  - **Operational Narrative Summary Card (`US-01`):** Plain-language situational summary highlighting the highest-risk monitoring point and rainfall anomaly.
+  - **Operational Narrative Summary Card (`US-01`):** Plain-language summary generated in the Gold layer, with the technical detail underneath.
+  - **Risk Over Time (`US-01`):** Landslide risk score per city for every forecast run, with the MEDIUM (0.40) and HIGH (0.70) bands.
   - **Interactive Filters:** Filter views dynamically by **Department**, **Alert Level** (`LOW`, `MEDIUM`, `HIGH`), and **Focus Station**.
   - **Alert Level Distribution Donut Chart (`US-01`):** Breakdown of monitoring points using semantic color encoding (`LOW` = green, `MEDIUM` = amber, `HIGH` = red).
   - **Spatial Risk Map (`US-01`, `US-04`):** Interactive OpenStreetMap view of the 10 Andean monitoring stations sized by Landslide Risk Index (LRI) alongside historical NASA GLC landslides within 30 km.
   - **Hourly Rainfall Trend (`US-02`):** Observed vs. forecast hourly precipitation (`mm/h`) for the selected station.
   - **Daily Rainfall vs. Historical P90 (`US-03`):** Daily precipitation totals contrasted against the 10-year ERA5 90th percentile threshold for the current calendar month.
-  - **Multi-Source Signal Comparison:** Side-by-side comparison of the Open-Meteo API 5-day rainfall anomaly ratio against the scraped NASA LHASA hazard index.
-  - **Top Keywords by Severity (`US-04`):** Most frequent terms in NASA GLC narratives colored by mean fatalities per event.
-  - **Historical Activity & Triggers (`US-04`):** Yearly landslide counts (2007–2017) and breakdown by reported trigger category.
+  - **Multi-Source Signal Comparison:** Rainfall danger signal from the Open-Meteo API vs. the hazard value scraped from NASA LHASA, both on a 0–1 scale.
+  - **Top Keywords by Severity (`US-04`):** Most frequent terms in NASA GLC narratives coloured green / amber / red by the mean deaths of the events that mention them.
+  - **Historical Activity (`US-04`):** Landslides per year (2007–2017, La Niña peak in 2010–2011) and per calendar month (two rainy seasons).
 
 ---
 

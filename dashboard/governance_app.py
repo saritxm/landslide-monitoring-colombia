@@ -205,25 +205,6 @@ def _build_layout() -> dbc.Container:
 app.layout = _build_layout
 
 
-def _evaluate_status(kpi: str, val: float) -> Tuple[str, str]:
-    """Returns (threshold_label, status_badge) for the governance table."""
-    if kpi == "schema_compliance_rate":
-        return ">= 99.0 %", "PASS" if val >= 99.0 else "ALERT"
-    if kpi == "duplicate_rate_after":
-        return "0.0 %", "PASS" if val == 0.0 else "ALERT"
-    if kpi == "duplicate_rate_before":
-        return "<= 15.0 % (deduped in Gold)", "INFO" if val <= 15.0 else "WARN"
-    if kpi == "null_rate":
-        return "<= 10.0 % (required = 0 %)", "PASS" if val <= 10.0 else "WARN"
-    if kpi == "outlier_rate":
-        return "<= 5.0 % (flagged, kept)", "PASS" if val <= 5.0 else "WARN"
-    if kpi == "ingestion_compliance":
-        return ">= 90.0 %", "PASS" if val >= 90.0 else "WARN"
-    if kpi == "freshness_hours":
-        return "<= 24.0 h (forecast/daily)", "PASS" if val <= 24.0 else "WARN"
-    return "Monitored", "INFO"
-
-
 @app.callback(
     Output("gov-header-container", "children"),
     Output("gov-kpi-cards", "children"),
@@ -256,8 +237,12 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
     n_files = sub[sub["kpi"] == "volume_bronze_files"]["value"].sum()
 
     null_df = sub[sub["kpi"] == "null_rate"]
-    avg_null = null_df["value"].mean() if not null_df.empty else 0.0
-    max_null = null_df["value"].max() if not null_df.empty else 0.0
+    # Only the fields the pipeline uses (Gold gives them a threshold); informative catalog columns such
+    # as storm_name or photo_link are 100% empty by nature and would exaggerate the problem.
+    used_nulls = null_df[null_df["status"] != "MONITOR"] if "status" in null_df else null_df
+    avg_null = used_nulls["value"].mean() if not used_nulls.empty else 0.0
+    worst = used_nulls.sort_values("value").iloc[-1] if not used_nulls.empty else None
+    n_alerts = int((sub["status"] == "ALERT").sum()) if "status" in sub else 0
 
     dup_before = sub[sub["kpi"] == "duplicate_rate_before"]["value"].mean()
     dup_after = sub[sub["kpi"] == "duplicate_rate_after"]["value"].mean()
@@ -275,9 +260,10 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
             PALETTE["blue"],
         ),
         _kpi_card(
-            "Mean Null Rate (All Fields)",
+            "Mean Null Rate (Fields in Use)",
             f"{avg_null:.2f} %",
-            f"Max column null rate: {max_null:.1f} %",
+            (f"Worst: {worst.topic}.{worst.field} {worst.value:.1f} %" if worst is not None else "—")
+            + f" · {n_alerts} KPI(s) in alert",
             PALETTE["amber"] if avg_null > 5 else PALETTE["teal"],
         ),
         _kpi_card(
@@ -300,16 +286,22 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
         null_plot = null_df.copy()
     null_plot["label"] = null_plot["topic"] + " · " + null_plot["field"].fillna("unknown")
     null_plot = null_plot.sort_values("value", ascending=True).tail(15)
+    null_plot["Threshold status"] = null_plot["status"].map(
+        {"OK": "Field in use — within threshold", "ALERT": "Field in use — above threshold",
+         "MONITOR": "Informative field (not used by the pipeline)"})
 
     if not null_plot.empty:
         fig_null = px.bar(
             null_plot,
             x="value",
             y="label",
-            color="topic",
+            color="Threshold status",
             orientation="h",
             text=null_plot["value"].map(lambda v: f"{v:.1f}%"),
-            color_discrete_map=TOPIC_COLORS,
+            color_discrete_map={"Field in use — within threshold": PALETTE["teal"],
+                                "Field in use — above threshold": PALETTE["red"],
+                                "Informative field (not used by the pipeline)": PALETTE["slate"]},
+            hover_data={"threshold_rule": True, "detail": True},
         )
         fig_null.update_traces(textposition="outside", cliponaxis=False)
         fig_null.update_xaxes(range=[0, max(112, null_plot["value"].max() * 1.15)])
@@ -324,37 +316,31 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
         fig_null = _empty_figure("Null Rate per Field", "No null records available.", source_note)
 
     # --- 3. Volume Over Time Chart ---
-    vol_df = sub[sub["kpi"] == "volume_rows_per_day"].dropna(subset=["period"]).copy()
-    vol_df = vol_df.sort_values("period")
+    vol_df = sub[sub["kpi"] == "volume_rows_per_ingestion_hour"].dropna(subset=["period"]).copy()
     if not vol_df.empty:
-        if vol_df["period"].nunique() > 1:
-            fig_vol = px.line(
-                vol_df,
-                x="period",
-                y="value",
-                color="topic",
-                markers=True,
-                color_discrete_map=TOPIC_COLORS,
-            )
-        else:
-            fig_vol = px.bar(
-                vol_df,
-                x="period",
-                y="value",
-                color="topic",
-                barmode="group",
-                text_auto=",.0f",
-                color_discrete_map=TOPIC_COLORS,
-            )
+        vol_df["hour"] = pd.to_datetime(vol_df["period"])
+        vol_df["Source"] = vol_df["topic"].map(TOPIC_LABELS)
+        vol_df = vol_df.sort_values("hour")
+        fig_vol = px.bar(
+            vol_df,
+            x="hour",
+            y="value",
+            color="Source",
+            barmode="group",
+            log_y=True,
+            hover_data={"detail": True},
+            color_discrete_map={TOPIC_LABELS[k]: v for k, v in TOPIC_COLORS.items()},
+        )
+        fig_vol.update_traces(width=2.4e6)
         fig_vol = style_figure(
             fig_vol,
-            title="Ingested Record Volume Over Processing Days by Source",
-            xaxis_title="Processing Date (UTC)",
-            yaxis_title="Ingested Records (rows)",
+            title="Records Ingested per Hour and Source (Bronze extraction time)",
+            xaxis_title="Ingestion hour (UTC)",
+            yaxis_title="Records (log scale)",
             source_note=source_note,
         )
     else:
-        fig_vol = _empty_figure("Volume Over Time", "No daily volume rows found.", source_note)
+        fig_vol = _empty_figure("Volume Over Time", "No ingestion volume rows found.", source_note)
 
     # --- 4. Outlier & Quality Flag Rate Chart ---
     out_df = sub[sub["kpi"].isin(["outlier_rate", "flag_rate"])].copy()
@@ -376,6 +362,8 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
                 "Domain Quality Flag": PALETTE["amber"],
             },
         )
+        fig_out.add_vline(x=10, line_dash="dash", line_color=PALETTE["red"],
+                          annotation_text="10% threshold", annotation_position="bottom right")
         fig_out.update_traces(textposition="outside", cliponaxis=False)
         fig_out.update_xaxes(range=[0, max(20, out_df["value"].max() * 1.18)])
         fig_out = style_figure(
@@ -397,6 +385,7 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
                 "schema_compliance_rate": "Schema & Bounds Compliance (%)",
             }
         )
+        sla_df.loc[sla_df["field"] == "last_24h", "kpi_label"] = "Ingestion Compliance, Last 24 h (%)"
         fig_sla = px.bar(
             sla_df,
             x="topic",
@@ -406,6 +395,7 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
             text=sla_df["value"].map(lambda v: f"{v:.1f}%"),
             color_discrete_map={
                 "Ingestion Schedule Compliance (%)": PALETTE["blue"],
+                "Ingestion Compliance, Last 24 h (%)": PALETTE["sky"],
                 "Schema & Bounds Compliance (%)": PALETTE["teal"],
             },
         )
@@ -429,10 +419,11 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
         fig_sla = _empty_figure("Compliance Chart", "No compliance rows available.", source_note)
 
     # --- 6. Data Quality Summary Table ---
-    table_df = sub[sub["kpi"] != "volume_rows_per_day"].copy()
-    evals = [_evaluate_status(r.kpi, r.value) for r in table_df.itertuples()]
-    table_df["Threshold"] = [e[0] for e in evals]
-    table_df["Status"] = [e[1] for e in evals]
+    table_df = sub[sub["kpi"] != "volume_rows_per_ingestion_hour"].copy()
+    # Thresholds and status are computed in the Gold layer (src/gold/transformations.py, THRESHOLDS)
+    table_df["Threshold"] = table_df["threshold_rule"].fillna("monitor")
+    table_df["Status"] = table_df["status"].map({"OK": "PASS", "ALERT": "ALERT", "MONITOR": "MONITOR"})
+    table_df = table_df.sort_values("Status", key=lambda c: c.map({"ALERT": 0, "PASS": 1, "MONITOR": 2}))
     table_df["Field / Period"] = table_df["field"].fillna(table_df["period"]).fillna("—")
     table_df["Current Value"] = table_df.apply(
         lambda r: f"{r['value']:,.2f} {r['unit']}" if pd.notna(r["value"]) else "—", axis=1
@@ -466,7 +457,7 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
         },
         style_data_conditional=[
             {"if": {"filter_query": '{Status} = "PASS"'}, "backgroundColor": "#E8F6F1", "color": "#0B5345"},
-            {"if": {"filter_query": '{Status} = "WARN"'}, "backgroundColor": "#FEF5E7", "color": "#7E5109"},
+            {"if": {"filter_query": '{Status} = "MONITOR"'}, "backgroundColor": "#F4F6F9", "color": "#5C6B73"},
             {"if": {"filter_query": '{Status} = "ALERT"'}, "backgroundColor": "#FDEDEC", "color": "#78281F"},
         ],
     )
