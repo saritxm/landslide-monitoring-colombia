@@ -120,11 +120,15 @@ cd landslide-monitoring-colombia
 
 # Create and activate a virtual environment (Windows PowerShell)
 python -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # only if PowerShell blocks activate
 .venv\Scripts\activate
 
 # Install all pipeline and dashboard dependencies
 pip install -r requirements.txt
 ```
+If only the dashboards are needed (Airflow runs in Docker), this tested set is enough:
+`pip install dash==2.18.2 dash-bootstrap-components==1.6.0 plotly==5.24.1 pandas==2.2.3 pyarrow==17.0.0 "numpy<2"`.
+The newest pandas/pyarrow releases do not load with NumPy 1.26 (*Unable to find a usable engine*).
 
 ### Step 2: Build and Start the Docker Airflow Stack
 ```bash

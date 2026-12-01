@@ -58,7 +58,7 @@ December 2026
 \vspace{0.6em}
 
 \begin{abstract}
-This report documents the fourth and final phase of the rainfall-triggered landslide risk monitoring platform for Colombia. Completing the Medallion Architecture built in Workshops \#1--\#3, the full pipeline was executed end to end inside Docker with Apache Airflow: Bronze ingestion from four sources, Silver preprocessing triggered by a \texttt{FileSensor}, and Gold aggregation with PySpark. Two decoupled Plotly Dash applications~\cite{dash} read only the latest Gold Parquet files with \texttt{pd.read\_parquet()}: (i) the \textbf{Data Governance \& Quality Observatory} (\texttt{localhost:8050}, user story US-06), which evaluates \govRows{} KPI records over \silverRows{} Silver rows against explicit thresholds; and (ii) the \textbf{Andean Landslide Risk Monitor} (\texttt{localhost:8051}, US-01 to US-04), which turns \storyRows{} analytical rows into a plain-language situation summary for UNGRD analysts. In the final Gold run (\goldTime{} UTC, latest forecast \pollLabel), \topCity{} has the highest Landslide Risk Indicator (score \topScore, \topLevel), with \topPant{} mm of rain over five days, \topRatio\% of its December 90th percentile. Connecting the dashboards to real Gold outputs revealed five integration defects, including a five-hour time-zone shift and a misleading LHASA null rate; all were fixed in the Gold layer and are covered by automated tests.
+This report documents the fourth and final phase of the rainfall-triggered landslide risk monitoring platform for Colombia. Completing the Medallion Architecture built in Workshops \#1--\#3, the full pipeline was executed end to end inside Docker with Apache Airflow: Bronze ingestion from four sources, Silver preprocessing triggered by a \texttt{FileSensor}, and Gold aggregation with PySpark. Two decoupled Plotly Dash applications~\cite{dash} read only the latest Gold Parquet files with \texttt{pd.read\_parquet()}: (i) the \textbf{Data Governance \& Quality Observatory} (\texttt{localhost:8050}, user story US-06), which evaluates \govRows{} KPI records over \silverRows{} Silver rows against explicit thresholds; and (ii) the \textbf{Andean Landslide Risk Monitor} (\texttt{localhost:8051}, US-01 to US-04), which turns \storyRows{} analytical rows into a plain-language situation summary for UNGRD analysts. In the final Gold run (\goldTime{} UTC, latest forecast \pollLabel), \topCity{} has the highest Landslide Risk Indicator (score \topScore, \topLevel), with \topPant{} mm of rain over five days, \topRatio\% of its December 90th percentile. Connecting the dashboards to real Gold outputs revealed several integration defects, including a five-hour time-zone shift and a misleading LHASA null rate. All were fixed at the source and are covered by automated tests.
 \end{abstract}
 
 \noindent\textbf{Keywords:} Plotly Dash, Medallion Architecture, Data Governance, Interactive Storytelling, Landslide Risk Indicator, PySpark, Apache Airflow, Docker, Colombia.
@@ -66,13 +66,13 @@ This report documents the fourth and final phase of the rainfall-triggered lands
 \section{Executive Summary}
 Workshop \#4 connects the analytical Gold layer from Workshop \#3 to its two audiences through independent web applications built with Plotly Dash and Dash Bootstrap Components~\cite{dbc}. Technical auditing and operational hazard monitoring are kept apart, each with its own port, visual vocabulary and narrative:
 \begin{itemize}
-  \item \textbf{Governance dashboard} (\texttt{governance\_app.py}, port 8050): reads \gf{\govFile} (\govRows{} rows) and shows completeness, uniqueness, validity, accuracy and timeliness for the data-engineering team (US-06). Every KPI carries its threshold and an \texttt{OK} / \texttt{ALERT} / \texttt{MONITOR} status computed in Gold.
-  \item \textbf{Storytelling dashboard} (\texttt{storytelling\_app.py}, port 8051): reads \gf{\storyFile} (\storyRows{} rows) and guides UNGRD analysts from a one-paragraph situation summary to the map, the risk history, station rainfall diagnostics and historical landslide patterns (US-01 to US-04).
+  \item \textbf{Governance dashboard} (\texttt{governance\_app.py}, port 8050): reads the newest governance Gold file (\govRows{} rows) and shows completeness, uniqueness, validity, accuracy and timeliness for the data-engineering team (US-06). Every KPI carries its threshold and an \texttt{OK} / \texttt{ALERT} / \texttt{MONITOR} status computed in Gold.
+  \item \textbf{Storytelling dashboard} (\texttt{storytelling\_app.py}, port 8051): reads the newest storytelling Gold file (\storyRows{} rows) and guides UNGRD analysts from a one-paragraph situation summary to the map, the risk history, station rainfall diagnostics and historical landslide patterns (US-01 to US-04).
   \item \textbf{Shared utilities} (\texttt{dashboard/utils.py}): locate the newest Gold file (\texttt{load\_latest\_gold()}), define the colourblind-safe Okabe-Ito palette~\cite{okabe}, and apply one figure style (titles, units, legends and a source note naming the Gold file).
 \end{itemize}
 
 \section{End-to-End Pipeline Execution}
-The final run was executed from a clean clone on a team member's Windows machine with Docker Desktop (\texttt{docker compose up -d}; Airflow 2.9.2, PostgreSQL 15, OpenJDK 17, PySpark 3.5.1). The DAGs ran in their natural order: \texttt{bronze\_ingestion\_dag} (hourly API and scraping polls) $\rightarrow$ \texttt{silver\_processing\_dag} (\texttt{FileSensor} on the Bronze \texttt{\_READY.flag}) $\rightarrow$ \texttt{gold\_processing\_dag} (\texttt{check\_silver\_inputs} $\rightarrow$ \texttt{build\_gold} $\rightarrow$ \texttt{validate\_gold}). Figures~\ref{fig:dags}--\ref{fig:silvergraph} show the Airflow evidence: four DAGs, no failed runs at capture time, three successful Gold runs and eight successful Silver runs. One Silver run appears as \emph{skipped} because its sensor found no new Bronze file. That is the expected behaviour of the sensor, not an error.
+The final run was executed from a clean clone on a team member's Windows machine with Docker Desktop (\gf{docker compose up -d}; Airflow 2.9.2, PostgreSQL 15, OpenJDK 17, PySpark 3.5.1). The DAGs ran in their natural order: \texttt{bronze\_ingestion\_dag} (hourly API and scraping polls) $\rightarrow$ \texttt{silver\_processing\_dag} (\texttt{FileSensor} on the Bronze \texttt{\_READY.flag}) $\rightarrow$ \texttt{gold\_processing\_dag} (\texttt{check\_silver\_inputs} $\rightarrow$ \texttt{build\_gold} $\rightarrow$ \texttt{validate\_gold}). Figures~\ref{fig:dags}--\ref{fig:silvergraph} show the Airflow evidence: four DAGs, no failed runs at capture time, three successful Gold runs and eight successful Silver runs. One Silver run appears as \emph{skipped} because its sensor found no new Bronze file. That is the expected behaviour of the sensor, not an error. After the LHASA fix (Section~3), Docker was restarted on the same machine and \texttt{gold\_processing\_dag} was triggered once more. That fourth successful Gold run, at \goldTime{} UTC, produced the files used in this report.
 
 \begin{figure}[H]
 \centering
@@ -82,9 +82,9 @@ The final run was executed from a clean clone on a team member's Windows machine
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.49\textwidth]{gold_grid.png}\hfill
-\includegraphics[width=0.49\textwidth]{silver_grid.png}
-\caption{Run summaries: \texttt{gold\_processing\_dag} with 3 successful runs (left) and \texttt{silver\_processing\_dag} with 8 successful runs (right).}\label{fig:grids}
+\includegraphics[width=0.72\textwidth]{gold_grid.png}\\[0.4em]
+\includegraphics[width=0.72\textwidth]{silver_grid.png}
+\caption{Run summaries: \texttt{gold\_processing\_dag} with 3 successful runs (top) and \texttt{silver\_processing\_dag} with 8 successful runs (bottom).}\label{fig:grids}
 \end{figure}
 
 \begin{figure}[H]
@@ -171,14 +171,14 @@ The governance application serves a technical audience (US-06). The layout goes 
 
 The \alerts{} alerts are real findings, not dashboard errors:
 \begin{itemize}
-  \item \textbf{Forecast polling gaps:} the pipeline only ran while the team's computers had Docker on, so most of the 240 expected hourly polls are missing.
+  \item \textbf{Forecast polling gaps:} the pipeline only ran while the team's computers had Docker on: \ingDetail.
   \item \textbf{Stale LHASA hazard:} \lhasaCovDetail. The newest station values are \lhasaFresh{} hours old, against a 48 h target.
   \item \textbf{Anomalous ERA5 station-years:} two station-years are flagged (Pereira and Manizales). They are excluded from the percentile baseline.
 \end{itemize}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.86\textwidth, height=0.80\textheight, keepaspectratio]{governance_dashboard.png}
+\includegraphics[width=0.86\textwidth, height=0.80\textheight, keepaspectratio]{governance_dashboard.jpg}
 \caption{Governance dashboard reading \gf{\govFile}.}\label{fig:gov}
 \end{figure}
 
@@ -217,7 +217,7 @@ The storytelling application serves UNGRD emergency-management analysts (US-01 t
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.80\textwidth, height=0.83\textheight, keepaspectratio]{storytelling_dashboard.png}
+\includegraphics[width=0.80\textwidth, height=0.83\textheight, keepaspectratio]{storytelling_dashboard.jpg}
 \caption{Storytelling dashboard reading \gf{\storyFile}. This capture was rendered offline, so the map uses a Natural Earth basemap instead of OpenStreetMap tiles; the live application loads OpenStreetMap.}\label{fig:story}
 \end{figure}
 
@@ -232,20 +232,21 @@ The charts follow perception and accessibility guidelines~\cite{tufte, few}:
 \end{itemize}
 
 \section{Reproducibility}
-From a clean clone: \texttt{docker compose up -d}, run the DAGs in the order of Section~2, then install the dashboard dependencies in a virtual environment and start both apps.
+From a clean clone: \gf{docker compose up -d}, run the DAGs in the order of Section~2, then install the dashboard dependencies in a virtual environment and start both apps.
 \begin{lstlisting}
 pip install dash==2.18.2 dash-bootstrap-components==1.6.0 plotly==5.24.1 pandas==2.2.3 pyarrow==17.0.0 "numpy<2"
 python dashboard/governance_app.py     # http://localhost:8050
 python dashboard/storytelling_app.py   # http://localhost:8051
 \end{lstlisting}
-The Gold logic is covered by \texttt{tests/test\_gold.py}: UTC times, thresholds and status, required sections, ten cities per poll in \texttt{risk\_trend}, the plain summary, and the LHASA coverage rule. The whole suite (\texttt{pytest tests}) passes.
+The Gold logic is covered by \texttt{tests/test\_gold.py}: UTC times, thresholds and status, required sections, ten cities per poll in \texttt{risk\_trend}, the plain summary, and the LHASA coverage rule. The whole suite (\gf{pytest tests}) passes.
 
 \section{Challenges and Resolutions}\label{sec:challenges}
 \begin{itemize}
   \item \textbf{Five-hour shift in Gold times.} The dashboards showed a Gold update five hours in the future and a forecast label five hours in the past. The cause was Spark converting UTC timestamps to the machine's time zone when values were collected to Python or created with \texttt{F.lit(datetime)}. Formatting every label inside Spark, with the session zone set to UTC, fixed both. The Workshop \#3 report quotes a time affected by this bug, which is corrected in a footnote there.
   \item \textbf{LHASA null rate exaggerated.} Reading the LHASA raster window can fail (each file is about 134 MB). In that case Silver correctly keeps only the portal listing and does not invent values. Counting those listing rows as missing station data, however, made the governance view look like a schema failure. Separating the two record types turned an 83\% ``null rate'' into the actual problem: only \lhasaCov\% of scrapes returned station values, and the hazard data is stale.
-  \item \textbf{Dependency versions on Windows.} The newest pandas, pyarrow and Dash releases did not load together with NumPy 1.26 (\emph{Unable to find a usable engine; tried using: pyarrow}). Running the dashboards in a virtual environment with the versions above solved it. On Windows, PowerShell needs \texttt{Set-ExecutionPolicy -Scope Process Bypass} to activate the environment.
+  \item \textbf{Dependency versions on Windows.} The newest pandas, pyarrow and Dash releases did not load together with NumPy 1.26 (\emph{Unable to find a usable engine; tried using: pyarrow}). Running the dashboards in a virtual environment with the versions above solved it. On Windows, PowerShell needs \gf{Set-ExecutionPolicy -Scope Process Bypass} to activate the environment.
   \item \textbf{Map deprecation.} Mixing \texttt{px.scatter\_map} with \texttt{go.Scattermapbox} failed at load time. Both layers now use MapLibre traces and the open-street-map style, which needs no API token. The map is centred on the cities in the current filter.
+  \item \textbf{Concurrent Silver runs after a restart.} When Docker was restarted, Airflow started a delayed Silver run and the current one at the same moment. Both picked the same new Bronze file and wrote the same Silver file name, so the second run failed on the final rename. The first run had already written the file, and no data was lost or duplicated. \texttt{silver\_processing\_dag} now has \texttt{max\_active\_runs=1}, and the temporary Parquet name includes the process id.
   \item \textbf{Long-format filters.} When a department filter excluded the focus station, its charts went empty. The callback now falls back to the highest-risk station in the filtered set.
 \end{itemize}
 
