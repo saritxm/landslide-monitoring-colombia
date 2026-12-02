@@ -1,6 +1,6 @@
 """Governance Dashboard (localhost:8050) — Workshop #4.
 
-Audience: Data Platform / Engineering Team (User Story US-06).
+Audience: Data Steward — data quality, metadata and governance (User Story US-06).
 Data Source: Exclusively `datalake_gold/governance_*.parquet` via `pd.read_parquet()`.
 """
 
@@ -82,7 +82,7 @@ def _build_layout() -> dbc.Container:
                 children=build_header(
                     dashboard_title="Data Governance & Quality Observatory",
                     topic_angle="Rainfall-Triggered Landslide Risk Monitoring in Colombia (Medallion Gold Layer · US-06)",
-                    audience_badge="TECHNICAL AUDIENCE · PORT 8050",
+                    audience_badge="DATA STEWARD · PORT 8050",
                     last_updated=updated,
                     source_file=fname,
                     refresh_button_id="gov-refresh-btn",
@@ -224,7 +224,7 @@ def update_governance(selected_topic: str, _n_clicks: int, _n_intervals: int):
     header = build_header(
         dashboard_title="Data Governance & Quality Observatory",
         topic_angle="Rainfall-Triggered Landslide Risk Monitoring in Colombia (Medallion Gold Layer · US-06)",
-        audience_badge="TECHNICAL AUDIENCE · PORT 8050",
+        audience_badge="DATA STEWARD · PORT 8050",
         last_updated=updated,
         source_file=fname,
         refresh_button_id="gov-refresh-btn",

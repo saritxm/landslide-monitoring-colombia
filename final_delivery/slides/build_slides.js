@@ -96,7 +96,7 @@ s.addText([
 s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.75, y: 0.9, w: 5.0, h: 5.7, fill: { color: "FFFFFF" }, line: { color: "FFFFFF" }, rectRadius: 0.12 });
 pic(AS("story_map.jpg"), 7.9, 1.05, 4.7, 2.6);
 pic(AS("story_months.jpg"), 7.9, 3.8, 4.7, 2.65);
-s.addNotes("Introduce the team. The project answers one question for an emergency analyst: where should we watch for landslides now, and is the current rain unusual for this time of year? On the right: the risk map of the ten monitored cities and the months when landslides happen in Colombia.");
+s.addNotes("Introduce the team. The project answers one question for a disaster risk-management officer: where should we watch for landslides now, and is the current rain unusual for this time of year? On the right: the risk map of the ten monitored cities and the months when landslides happen in Colombia.");
 
 // =============================================================== 2 Agenda
 content("Agenda", "From the problem to a working, tested product", "Introduction");
@@ -133,7 +133,7 @@ T("Most events fall in the rainy seasons (April–May and October–December). D
 s.addNotes("Landslides in Colombia are mostly triggered by rain. The monthly chart shows the two rainy seasons; the yearly chart shows the 2010-2011 La Niña peak. Mocoa 2017 is the reference disaster and, as we will see, the hardest case for our indicator.");
 
 // =============================================================== 4 Problem & user
-content("The user and the questions we answer", "An operations analyst in the UNGRD national crisis room, supported by a data engineer", "Introduction");
+content("Users and the questions we answer", "Functional user: UNGRD risk-management officer (port 8051) · Data Steward: data quality and governance (port 8050)", "Introduction");
 const hdr = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: H.dk1 } } });
 s.addTable([
   [hdr("ID"), hdr("User story (Workshop #1)"), hdr("Answered by")],
@@ -141,7 +141,7 @@ s.addTable([
   ["US-02", "Inspect 24 h and multi-day rain for a selected place", "Hourly observed vs. forecast rain"],
   ["US-03", "Compare current rain with historical percentiles for the month", "Daily rain vs. 10-year P90; P90 ratio in the indicator"],
   ["US-04", "Know whether a place has had landslides before", "Landslides within 30 km, by year and month"],
-  ["US-06", "Monitor pipeline health, freshness and rejected data", "Governance observatory with thresholds"],
+  ["US-06", "Data Steward: monitor data quality, freshness and rejected data", "Governance observatory with thresholds"],
 ], { x: 0.6, y: 1.65, w: 8.0, colW: [0.9, 3.8, 3.3], fontFace: "Calibri", fontSize: 13, color: H.dk1,
      border: { type: "solid", pt: 0.5, color: "CBD5E1" }, rowH: 0.62, valign: "middle", margin: [0, 0.1, 0, 0.1] });
 card(8.9, 1.65, 3.8, 4.95);
@@ -149,7 +149,7 @@ T("The problem", { x: 9.15, y: 1.85, w: 3.3, h: 0.45, fontSize: 18, bold: true, 
 T("The data exists but is scattered over a forecast API, a reanalysis archive, a satellite nowcast portal and a historical catalogue. Each one has its own format, cadence, time zone and quality problems.",
   { x: 9.15, y: 2.4, w: 3.3, h: 2.4, fontSize: 14 });
 T("Our goal: one reproducible, auditable platform that turns them into a clear picture of now vs. before.", { x: 9.15, y: 4.75, w: 3.3, h: 1.6, fontSize: 14, bold: true, color: H.accent4 });
-s.addNotes("US-05 (daily bulletin export) was a Could-have and is future work. The secondary user, the data engineer, must trust the data before the analyst does, which is why governance has its own dashboard.");
+s.addNotes("US-05 (daily bulletin export) was a Could-have and is future work. The second audience is the Data Steward, the role responsible for data quality, metadata and governance: the functional user can only trust the risk view if the data is correct, which is why governance has its own dashboard.");
 
 // =============================================================== 5 Objectives
 content("Objectives", "Engineering and analytical goals of the project", "Introduction");
@@ -163,7 +163,7 @@ card(6.8, 1.65, 5.9, 4.95);
 T("Analytics", { x: 7.05, y: 1.85, w: 5.4, h: 0.45, fontSize: 20, bold: true, fontFace: "Cambria", color: H.accent3 });
 bullets(["Compare current rainfall with a 10-year ERA5 baseline per city and month",
          "Combine rain, satellite hazard and landslide history into one transparent indicator",
-         "Communicate the situation in plain language to a non-technical analyst",
+         "Communicate the situation in plain language to a non-technical functional user",
          "Evaluate the indicator against real historical landslides"], { x: 7.05, y: 2.45, w: 5.4, h: 4.0, fontSize: 15 });
 
 // =============================================================== 6 Sources
@@ -244,7 +244,7 @@ s.addTable([
 s.addNotes("Every fix is covered by automated tests: 20 offline tests with recorded fixtures, no live API calls.");
 
 // =============================================================== 11 Governance
-content("Governance observatory (port 8050)", "Every KPI carries its threshold and an OK / ALERT / MONITOR status computed in Gold", "Quality and governance");
+content("Data Steward view: governance observatory (port 8050)", "Data quality, metadata and governance: every KPI has a threshold and an OK / ALERT / MONITOR status", "Quality and governance");
 pic(AS("gov_top.jpg"), 0.6, 1.6, 7.6, 5.2, "left");
 stat(8.6, 1.6, 4.1, N.nullMean + "%", "mean null rate of the fields the pipeline uses", H.accent3);
 stat(8.6, 3.0, 4.1, "0%", "duplicate rows after Gold (" + N.dupMean + "% before)", H.dk1);
@@ -275,7 +275,7 @@ T("Dividing by the local monthly P90 makes wet Manizales and dry Bogotá compara
   { x: 0.6, y: 5.9, w: 12.1, h: 0.9, fontSize: 14, color: "334155" });
 
 // =============================================================== 13 Current situation
-content("What the analyst sees now (port 8051)", "The page opens with one plain-language sentence generated in Gold", "Risk indicator");
+content("What the functional user sees now (port 8051)", "The page opens with one plain-language sentence generated in Gold", "Risk indicator");
 pic(AS("story_top.jpg"), 0.6, 1.6, 7.6, 5.2, "left");
 stat(8.6, 1.6, 4.1, N.topCity + " " + N.topScore, "highest score, MEDIUM; no city is HIGH", H.accent1);
 stat(8.6, 3.0, 4.1, N.topPant + " mm", "in five days at " + N.topCity + " = " + N.topRatio + "% of its December P90", H.accent4);
@@ -335,7 +335,7 @@ bullets(["Never fill gaps with plausible values: keep nulls and flags",
 // =============================================================== 18 Conclusions & future
 content("Conclusions and future work", null, "Closing");
 const concl = [["Integrated", "Four messy public sources are now one governed, traceable Gold layer, reproducible from a clean clone with Docker.", H.accent4],
-               ["Useful", "The analyst gets a plain-language situation, a map, history and rain-vs-normal views; the engineer gets quality KPIs with thresholds.", H.accent3],
+               ["Useful", "The functional user gets a plain-language situation, a map, history and rain-vs-normal views; the Data Steward gets quality KPIs with thresholds.", H.accent3],
                ["Honest", "The indicator points in the right direction on historical events and fails where coarse rain data is expected to fail.", H.accent1]];
 concl.forEach(([k, v, col], i) => {
   const y = 1.25 + i * 1.25;

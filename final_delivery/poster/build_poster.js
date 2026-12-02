@@ -76,11 +76,11 @@ para("The information needed to decide where to watch is scattered: a weather fo
      b.x, b.y + 1.75, b.w, 2.4, { color: "334155" });
 
 b = section(2, "Objectives and user", col3(1).x, y, col3(1).w, h, H.accent4);
-para("Functional user: an operations analyst in the UNGRD national crisis room, supported by a data engineer.", b.x, b.y, b.w, 1.0, { bold: true });
+para("Users: the functional user is a UNGRD risk-management officer (dashboard 8051); the Data Steward checks data quality and governance (dashboard 8050).", b.x, b.y, b.w, 1.0, { bold: true });
 rich([["Integrate", "four heterogeneous public sources in one reproducible, auditable pipeline (Airflow + Docker)."],
       ["Compare", "current rain with a 10-year baseline for the same city and month."],
-      ["Communicate", "risk per city in plain language (US-01 to US-04) and data health for engineers (US-06)."],
-      ["Evaluate", "the indicator against real historical landslides."]], b.x, b.y + 1.1, b.w, 4.2);
+      ["Communicate", "risk per city in plain language (US-01 to US-04) and data quality for the Data Steward (US-06)."],
+      ["Evaluate", "the indicator against real historical landslides."]], b.x, b.y + 1.45, b.w, 3.0);
 
 b = section(3, "Data sources", col3(2).x, y, col3(2).w, h, H.accent1);
 [["Open-Meteo Forecast · REST API", "Hourly rain for 10 cities, 2 past + 3 forecast days per poll (" + N.rowsRain + " rows)", H.accent4],
@@ -101,7 +101,7 @@ const lw = (b.w - 3 * 0.5) / 4;
 [["Bronze", "Raw JSON exactly as received, with query time, HTTP status and SHA-256. Unchanged payloads are skipped; a flag file announces new data.", "8B5A2B"],
  ["Silver", "A FileSensor starts pandas processing: types, UTC times, flags and deduplication. One Parquet file per topic and run, with lineage to its Bronze file.", "475569"],
  ["Gold", "PySpark reads every Silver folder and writes two tables: governance KPIs with thresholds, and analytical aggregations for the dashboards.", "B8860B"],
- ["Dashboards", "Two Plotly Dash apps read only the newest Gold file: a data-governance observatory (8050) and a risk monitor for the analyst (8051).", H.accent3]].forEach(([n, d, c], i) => {
+ ["Dashboards", "Two Plotly Dash apps read only the newest Gold file: a governance observatory for the Data Steward (8050) and a risk monitor for the functional user (8051).", H.accent3]].forEach(([n, d, c], i) => {
   const x = b.x + i * (lw + 0.5), yy = b.y + ah + 0.35;
   T(n, { x, y: yy, w: lw, h: 0.55, fontSize: 26, bold: true, fontFace: "Cambria", color: c });
   T(d, { x, y: yy + 0.6, w: lw, h: 1.9, fontSize: 20 });
@@ -131,7 +131,7 @@ const bw = (b.w - 0.4) / 3;
 para("Each part is capped at 1. Dividing by the city's own monthly percentile makes wet and dry cities comparable. The score ranks places for attention; it does not predict slope failure.",
      b.x, b.y + 4.65, b.w, 1.6, { fontSize: 20, color: "334155" });
 
-b = section(7, "Data governance (8050)", col3(2).x, y, col3(2).w, h, H.dk1);
+b = section(7, "Data Steward view (8050)", col3(2).x, y, col3(2).w, h, H.dk1);
 const [, gh] = pic(AS("gov_top.jpg"), b.x, b.y, b.w, 3.4);
 const sw = b.w / 3;
 stat(b.x, b.y + gh + 0.25, sw - 0.15, N.nullMean + "%", "null rate, fields in use", H.accent3);
@@ -142,7 +142,7 @@ para("Alerts: polling gaps (" + N.ingComp + "% of hourly polls), stale LHASA dat
 // ================================================================ ROW D: results
 y += h + GAP; h = 7.4;
 const wide = col3(0).w * 2 + GAP;
-b = section(8, "Results: what the analyst sees now (dashboard 8051)", M, y, wide, h, H.accent3);
+b = section(8, "Results: what the functional user sees now (8051)", M, y, wide, h, H.accent3);
 const [iw] = pic(AS("story_top.jpg"), b.x, b.y, b.w * 0.55, b.h, false);
 const rx = b.x + iw + 0.5, rw = b.w - iw - 0.5;
 stat(rx, b.y, rw / 2 - 0.15, N.topScore, N.topCity + ": highest score (MEDIUM)", H.accent1);
@@ -170,7 +170,7 @@ para("Across " + N.sensScenarios + " alternative weights, references and thresho
 
 b = section(12, "Conclusions", col3(2).x, y, col3(2).w, h, H.accent3);
 rich([["Integrated:", "four messy public sources become one traceable Gold layer, reproducible from a clean clone."],
-      ["Useful:", "a plain-language risk view for the analyst and quality KPIs for the engineer."],
+      ["Useful:", "a plain-language risk view for the functional user and quality KPIs for the Data Steward."],
       ["Honest:", "the indicator points in the right direction and fails where coarse rain data is expected to fail."],
       ["Next:", "0.25° grid, satellite or radar rain for convective storms, calibration with a national inventory, daily bulletins."]],
      b.x, b.y, b.w, b.h, { fontSize: 21 });

@@ -16,7 +16,7 @@
 \usepackage{amsmath, booktabs, tabularx, graphicx, float, enumitem, caption, fancyhdr, listings}
 \usepackage[table]{xcolor}
 \usepackage[hidelinks]{hyperref}
-\graphicspath{{../../docs/final/}{../../workshop_4/img/}{../../workshop_3/img/}{../../workshop_2/img/}{../../docs/}}
+\graphicspath{{../assets/}{../../docs/final/}{../../workshop_4/img/}{../../workshop_3/img/}{../../workshop_2/img/}{../../docs/}}
 \input{../numbers.tex}
 
 \definecolor{udblue}{RGB}{31,58,95}
@@ -53,7 +53,7 @@ December 2026
 \end{center}
 \vspace{1.0em}
 \begin{abstract}
-Rainfall is the main trigger of landslides in Colombia, yet the information an emergency analyst needs is scattered across a forecast API, a reanalysis archive, a satellite nowcast portal and a historical event catalogue. This project integrates the four sources into one reproducible platform built as a medallion lakehouse: Apache Airflow in Docker ingests raw JSON (Bronze), pandas cleans and types it into Parquet without inventing values (Silver), and PySpark computes governance KPIs and analytical aggregations (Gold). Two Plotly Dash applications read only the Gold layer. One is a data-quality observatory for engineers; the other is a plain-language risk monitor for analysts of the national disaster agency (UNGRD). A Landslide Risk Indicator (LRI) combines 24-hour rain, 5-day rain relative to the historical 90th percentile for the month, the NASA LHASA hazard and the local landslide history. In the final run (\goldTime{} UTC), \silverRows{} Silver rows produced \nMedium{} MEDIUM and \nLow{} LOW monitoring points; \topCity{} led with a score of \topScore{} after \topPant{} mm in five days, \topRatio\% of its December P90. A back-test against the \btN{} catalogued landslides that overlap the ERA5 window placed \btMedHigh\% of them in MEDIUM or HIGH, against \btDaysMedHigh\% of ordinary days. It also exposed the indicator's main blind spot: the 2017 Mocoa debris flow, caused by a local storm that the 31~km reanalysis does not resolve. The report documents the whole lifecycle, the data-quality issues found and fixed, and the limits of the indicator.
+Rainfall is the main trigger of landslides in Colombia, yet the information a risk-management officer needs is scattered across a forecast API, a reanalysis archive, a satellite nowcast portal and a historical event catalogue. This project integrates the four sources into one reproducible platform built as a medallion lakehouse: Apache Airflow in Docker ingests raw JSON (Bronze), pandas cleans and types it into Parquet without inventing values (Silver), and PySpark computes governance KPIs and analytical aggregations (Gold). Two Plotly Dash applications read only the Gold layer. One is a data-quality observatory for the Data Steward; the other is a plain-language risk monitor for the functional user, a risk-management officer of the national disaster agency (UNGRD). A Landslide Risk Indicator (LRI) combines 24-hour rain, 5-day rain relative to the historical 90th percentile for the month, the NASA LHASA hazard and the local landslide history. In the final run (\goldTime{} UTC), \silverRows{} Silver rows produced \nMedium{} MEDIUM and \nLow{} LOW monitoring points; \topCity{} led with a score of \topScore{} after \topPant{} mm in five days, \topRatio\% of its December P90. A back-test against the \btN{} catalogued landslides that overlap the ERA5 window placed \btMedHigh\% of them in MEDIUM or HIGH, against \btDaysMedHigh\% of ordinary days. It also exposed the indicator's main blind spot: the 2017 Mocoa debris flow, caused by a local storm that the 31~km reanalysis does not resolve. The report documents the whole lifecycle, the data-quality issues found and fixed, and the limits of the indicator.
 \end{abstract}
 \noindent\textbf{Keywords:} landslides, rainfall thresholds, medallion architecture, Apache Airflow, PySpark, data quality, Plotly Dash, Colombia.
 
@@ -63,7 +63,7 @@ Rainfall is the main trigger of landslides in Colombia, yet the information an e
 
 \section{Executive Summary}
 \begin{itemize}
-  \item \textbf{Problem.} Colombia's three Andean cordilleras combine steep slopes, weathered soils and two rainy seasons; most fatal landslides are triggered by rain. An analyst at UNGRD needs to know \emph{where to watch now} and \emph{whether the current rain is unusual for the season}.
+  \item \textbf{Problem.} Colombia's three Andean cordilleras combine steep slopes, weathered soils and two rainy seasons; most fatal landslides are triggered by rain. A risk-management officer at UNGRD needs to know \emph{where to watch now} and \emph{whether the current rain is unusual for the season}.
   \item \textbf{Product.} A Dockerised pipeline (Airflow 2.9.2, PostgreSQL metadata, OpenJDK 17, PySpark 3.5.1) with four sources, three data-lake layers and two dashboards (\texttt{localhost:8050} governance, \texttt{localhost:8051} storytelling). Everything runs from a clean clone with \gf{docker compose up -d}.
   \item \textbf{Data.} \bronzeFiles{} Bronze payloads became \silverRows{} Silver rows: \rowsRain{} hourly forecast values, \rowsEra{} ERA5 station-days (2016--2025), \rowsGlc{} catalogued landslides (2007--2017) and \rowsLhasa{} LHASA station windows.
   \item \textbf{Quality.} Silver never invents a value. Missing values stay null and are flagged; impossible values are rejected and counted; extremes are flagged, never removed. Gold reports \govRows{} KPI records, each with a threshold and status; the \alerts{} active alerts are real operational findings (polling gaps, stale LHASA, two anomalous ERA5 station-years).
@@ -71,15 +71,20 @@ Rainfall is the main trigger of landslides in Colombia, yet the information an e
   \item \textbf{Main limitation.} The ERA5 baseline smooths convective storms of a few kilometres. The indicator is a watch aid that ranks places for attention; it does not predict where or when a slope will fail.
 \end{itemize}
 
-\section{Hazard and Functional User}
+\section{Hazard and Users}
 \subsection{The hazard}
 A slope fails when the driving shear stress exceeds the shear strength of the soil. Rain raises the pore-water pressure $u$ and reduces the effective normal stress $(\sigma_n-u)$, so the factor of safety $FS = \frac{c' + (\sigma_n-u)\tan\phi'}{\tau_d}$ drops below 1. Two rainfall patterns matter in the Andes: short intense downpours that saturate the upper metre of soil (shallow slides and debris flows, e.g.\ Mocoa 2017, 329 deaths) and long antecedent rain that saturates deep colluvium over days. The platform therefore tracks both 24-hour rain and multi-day antecedent rain. Seismic, volcanic and mining-related failures are out of scope.
 
 \subsection{Scope}
 The study area is the Colombia bounding box ($-4.30^\circ \le \phi \le 13.50^\circ$, $-79.10^\circ \le \lambda \le -66.80^\circ$, WGS84). Workshop \#1 planned a 0.25$^\circ$ grid of 782 cells. The implemented system monitors \textbf{10 Andean cities} instead (Bogotá, Medellín, Cali, Manizales, Pereira, Ibagué, Bucaramanga, Pasto, Mocoa, Villavicencio), which fits the free API quotas and keeps every number traceable (Section~\ref{sec:evolution}). The historical landslide window is 2007--2017 (GLC coverage), the rainfall baseline is 2016--2025 (ERA5), and the current situation is the latest hourly forecast poll.
 
-\subsection{Functional user and user stories}
-The primary user is an \textbf{operations analyst in the UNGRD national crisis room}, who decides which municipalities receive a landslide watch. The secondary user is the \textbf{data-platform engineer} who must trust the data before the analyst does. Table~\ref{tab:stories} lists the Workshop \#1 user stories and where each is answered.
+\subsection{Users and user stories}
+The system serves two audiences, defined by role:
+\begin{itemize}
+  \item \textbf{Functional user --- UNGRD risk-management officer.} A business (non-technical) user in the national crisis room who decides which municipalities receive a landslide watch. This user consumes the storytelling dashboard (port 8051) and does not work with the data itself.
+  \item \textbf{Data Steward.} The role responsible for data quality, metadata and governance. The Data Steward uses the governance observatory (port 8050) to check completeness, uniqueness, validity, freshness and the alert thresholds, so that the functional user can trust what the risk monitor shows.
+\end{itemize}
+Table~\ref{tab:stories} lists the Workshop \#1 user stories and where each is answered.
 
 \begin{table}[H]
 \centering\small
@@ -93,7 +98,7 @@ US-01 & Must & Colour-coded view of the risk indicator to see which Andean areas
 US-03 & Should & Compare current antecedent rain with historical percentiles for the month & Daily rain vs.\ ERA5 P90; ratio to the 5-day P90 inside the LRI \\
 \rowcolor{rowalt} US-04 & Should & Historical landslides within 30 km of an alert & Map layer, events by year/month, keywords by severity \\
 US-05 & Could & Export a daily bulletin & Not implemented (future work); the plain summary is the seed of the bulletin \\
-\rowcolor{rowalt} US-06 & Must & Monitor pipeline health, freshness and rejected records & Governance observatory (port 8050) \\
+\rowcolor{rowalt} US-06 & Must & Monitor pipeline health, freshness and rejected records (Data Steward) & Governance observatory (port 8050) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -268,10 +273,10 @@ where $P_{24h}$ is the rain of the last 24 hours of the poll; $P_{5d}$ is the 5-
 Across \sensScenarios{} alternative settings (Figure~\ref{fig:sens}), at most \sensMaxChanged{} of the 10 points changed level, and \topCity{} stayed on top in every scenario (score \sensTopMin--\sensTopMax). Rain-only weights or a 50~mm 24-hour reference push \topCity{} into HIGH; a heavier LHASA weight lowers every score, because the LHASA values were stale and low (\topLhasaSig{} at \topCity). The ranking is robust; the class boundaries are the sensitive part, so the thresholds should be calibrated with more events before any operational use.
 
 \section{Dashboards}
-\subsection{Governance observatory (port 8050, US-06)}
+\subsection{Governance observatory (port 8050, Data Steward, US-06)}
 Four KPI cards (Silver volume, mean null rate of fields in use, duplicates before $\rightarrow$ after, schema compliance), null rate per field coloured by status, records per ingestion hour and source, outlier and flag rates against a 10\% line, ingestion and schema compliance against a 90\% SLA, and a sortable KPI table with thresholds and \texttt{OK}/\texttt{ALERT}/\texttt{MONITOR} status (Figure~\ref{fig:gov}).
 
-\subsection{Landslide risk monitor (port 8051, US-01 to US-04)}
+\subsection{Landslide risk monitor (port 8051, functional user, US-01 to US-04)}
 The page opens with a sentence generated in Gold, in everyday language:
 \begin{quote}\itshape \plainSummary \end{quote}
 Below it are filters (department, alert level, focus city), a donut of risk levels, a map of the cities with historical landslides within 30~km, the risk of every city across the \nPolls{} forecast polls, observed vs.\ forecast hourly rain, daily rain vs.\ the historical P90, a comparison of the rainfall and LHASA signals, keywords coloured by severity, and landslides by year and by month (Figure~\ref{fig:story}). Colours follow the Okabe-Ito palette and are consistent throughout: green for LOW, amber for MEDIUM, vermilion for HIGH.
@@ -281,8 +286,8 @@ Below it are filters (department, alert level, focus city), a donut of risk leve
 \caption{Landslide risk monitor (port 8051) on the final Gold run.}\label{fig:story}
 \end{figure}
 
-\subsection{Usability review from the analyst's perspective}
-Reviewing the page as the UNGRD analyst led to four changes: the summary was rewritten without scores or acronyms; the risk history was added, because a level without a trend does not say whether to escalate; irregular polls are drawn as ordered categories, so days without data are not drawn as flat lines; and the map centres on the filtered cities. Still missing for real operations are the bulletin export (US-05) and an alert when a city crosses a threshold.
+\subsection{Usability review from the functional user's perspective}
+Reviewing the page as the UNGRD risk-management officer led to four changes: the summary was rewritten without scores or acronyms; the risk history was added, because a level without a trend does not say whether to escalate; irregular polls are drawn as ordered categories, so days without data are not drawn as flat lines; and the map centres on the filtered cities. Still missing for real operations are the bulletin export (US-05) and an alert when a city crosses a threshold.
 
 \section{Results and Limitations}
 \subsection{Results of the final run}

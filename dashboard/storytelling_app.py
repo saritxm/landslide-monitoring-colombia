@@ -1,6 +1,6 @@
 """Storytelling Dashboard (localhost:8051) — Workshop #4.
 
-Audience: Functional User — UNGRD Emergency Management Analyst (User Stories US-01 to US-04).
+Audience: Functional user — UNGRD risk-management officer (User Stories US-01 to US-04).
 Data Source: Exclusively `datalake_gold/storytelling_*.parquet` via `pd.read_parquet()`.
 """
 
@@ -76,8 +76,8 @@ def _build_layout() -> dbc.Container:
                 id="story-header-container",
                 children=build_header(
                     dashboard_title="Andean Landslide Risk Monitor — Colombia",
-                    topic_angle="Operational Decision Support for UNGRD Analysts: Current Rainfall vs. 10-Year Climatology & Historical Landslides",
-                    audience_badge="FUNCTIONAL USER · UNGRD ANALYST · PORT 8051",
+                    topic_angle="Operational Decision Support for UNGRD Risk-Management Officers: Current Rainfall vs. 10-Year Climatology & Historical Landslides",
+                    audience_badge="FUNCTIONAL USER · UNGRD RISK OFFICER · PORT 8051",
                     last_updated=updated,
                     source_file=fname,
                     refresh_button_id="story-refresh-btn",
@@ -313,8 +313,8 @@ def update_storytelling(dept: str, risk_lvl: str, focus_station: str, _n_clicks:
 
     header = build_header(
         dashboard_title="Andean Landslide Risk Monitor — Colombia",
-        topic_angle="Operational Decision Support for UNGRD Analysts: Current Rainfall vs. 10-Year Climatology & Historical Landslides",
-        audience_badge="FUNCTIONAL USER · UNGRD ANALYST · PORT 8051",
+        topic_angle="Operational Decision Support for UNGRD Risk-Management Officers: Current Rainfall vs. 10-Year Climatology & Historical Landslides",
+        audience_badge="FUNCTIONAL USER · UNGRD RISK OFFICER · PORT 8051",
         last_updated=updated,
         source_file=fname,
         refresh_button_id="story-refresh-btn",

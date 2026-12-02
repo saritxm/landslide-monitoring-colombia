@@ -178,14 +178,14 @@ Verify that `postgres`, `airflow-webserver`, `airflow-scheduler`, and `airflow-t
 Open **two separate terminals** in the repository root (with `.venv` activated) and start each independent application:
 
 ```bash
-# Terminal 1 — Data Governance & Quality Observatory (Technical Audience · US-06)
+# Terminal 1 — Data Governance & Quality Observatory (Data Steward · US-06)
 python dashboard/governance_app.py
 ```
 - Accessible at **`http://localhost:8050`**
 - Displays KPI summary cards (total records, null rate of the fields in use, duplicate reduction, schema compliance), null rate bar chart by severity, records ingested per hour and source, outlier/quality flag rates, ingestion and schema compliance, and an interactive table with every KPI, its threshold and its status (thresholds are computed in the Gold layer). Includes auto-refresh (60 s) and a **Refresh Gold Data** button.
 
 ```bash
-# Terminal 2 — Andean Landslide Risk Monitor (Functional User: UNGRD Analyst · US-01 to US-04)
+# Terminal 2 — Andean Landslide Risk Monitor (Functional User: UNGRD Risk-Management Officer · US-01 to US-04)
 python dashboard/storytelling_app.py
 ```
 - Accessible at **`http://localhost:8051`**

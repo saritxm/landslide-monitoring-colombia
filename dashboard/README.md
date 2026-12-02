@@ -11,7 +11,7 @@ Both web applications are built with **Plotly Dash** and **Dash Bootstrap Compon
 | :--- | :---: | :--- | :--- |
 | `dashboard/utils.py` | — | Shared | Loads the latest Gold Parquet file (`pd.read_parquet()`), defines the Okabe-Ito colorblind-safe palette, and renders standardized headers, footers, and chart source annotations. |
 | `dashboard/governance_app.py` | `8050` | Technical (`US-06`) | Data governance and quality observatory auditing completeness, uniqueness, validity, accuracy, and pipeline timeliness. |
-| `dashboard/storytelling_app.py` | `8051` | Functional (`US-01`–`US-04`) | Operational landslide risk dashboard designed for UNGRD emergency-management analysts. |
+| `dashboard/storytelling_app.py` | `8051` | Functional (`US-01`–`US-04`) | Operational landslide risk dashboard for the functional user: UNGRD risk-management officers. |
 
 ---
 
