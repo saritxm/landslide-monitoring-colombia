@@ -1,0 +1,262 @@
+{
+  "gold_file": "storytelling_20261201_225414.parquet",
+  "backtest": {
+    "events_within_30km_any_year": 35,
+    "events_in_era5_window": 5,
+    "event_years": [
+      2016,
+      2017
+    ],
+    "share_events_p5d_ge_p90": 0.4,
+    "share_days_p5d_ge_p90": 0.116,
+    "median_pct_rank_event_days": 0.903,
+    "mean_p5d_event_mm": 93.2,
+    "mean_p5d_all_days_mm": 52.0,
+    "share_events_medium_or_high": 0.8,
+    "share_fatal_events_medium_or_high": 0.75,
+    "n_fatal_events": 4,
+    "share_days_medium_or_high": 0.235,
+    "events": [
+      {
+        "event_id": 10793,
+        "date": "2017-04-19",
+        "station_name": "Manizales",
+        "d_km": 3.3,
+        "precip_24h_mm": 49.5,
+        "p_ant_mm": 125.0,
+        "p90": 145.2,
+        "pct_rank": 0.906,
+        "lri_hist": 0.632,
+        "lri_level": "MEDIUM",
+        "landslide_trigger": "downpour",
+        "fatality_count": 17
+      },
+      {
+        "event_id": 10791,
+        "date": "2016-12-01",
+        "station_name": "Cali",
+        "d_km": 7.3,
+        "precip_24h_mm": 12.8,
+        "p_ant_mm": 78.80000000000004,
+        "p90": 77.6,
+        "pct_rank": 0.903,
+        "lri_hist": 0.49,
+        "lri_level": "MEDIUM",
+        "landslide_trigger": "rain",
+        "fatality_count": 6
+      },
+      {
+        "event_id": 10790,
+        "date": "2017-03-25",
+        "station_name": "Mocoa",
+        "d_km": 8.5,
+        "precip_24h_mm": 2.7,
+        "p_ant_mm": 31.100000000000005,
+        "p90": 107.9,
+        "pct_rank": 0.268,
+        "lri_hist": 0.133,
+        "lri_level": "LOW",
+        "landslide_trigger": "downpour",
+        "fatality_count": 329
+      },
+      {
+        "event_id": 8908,
+        "date": "2016-04-12",
+        "station_name": "Cali",
+        "d_km": 10.3,
+        "precip_24h_mm": 57.1,
+        "p_ant_mm": 173.29999999999998,
+        "p90": 89.0,
+        "pct_rank": 0.995,
+        "lri_hist": 0.696,
+        "lri_level": "MEDIUM",
+        "landslide_trigger": "rain",
+        "fatality_count": 0
+      },
+      {
+        "event_id": 10795,
+        "date": "2016-10-26",
+        "station_name": "Medellin",
+        "d_km": 16.3,
+        "precip_24h_mm": 8.9,
+        "p_ant_mm": 57.69999999999999,
+        "p90": 61.1,
+        "pct_rank": 0.873,
+        "lri_hist": 0.472,
+        "lri_level": "MEDIUM",
+        "landslide_trigger": "rain",
+        "fatality_count": 17
+      }
+    ]
+  },
+  "sensitivity": [
+    {
+      "scenario": "baseline (0.35/0.35/0.20/0.10, 75 mm, 0.40/0.70)",
+      "changed": 0,
+      "high": 0,
+      "medium": 3,
+      "low": 7,
+      "top": "Pasto",
+      "top_score": 0.669,
+      "scores": {
+        "Bogota": 0.235,
+        "Bucaramanga": 0.209,
+        "Cali": 0.25,
+        "Ibague": 0.449,
+        "Manizales": 0.363,
+        "Medellin": 0.511,
+        "Mocoa": 0.392,
+        "Pasto": 0.669,
+        "Pereira": 0.4,
+        "Villavicencio": 0.235
+      }
+    },
+    {
+      "scenario": "rain-only weights (0.50/0.50/0/0)",
+      "changed": 3,
+      "high": 1,
+      "medium": 4,
+      "low": 5,
+      "top": "Pasto",
+      "top_score": 0.823,
+      "scores": {
+        "Bogota": 0.219,
+        "Bucaramanga": 0.154,
+        "Cali": 0.223,
+        "Ibague": 0.637,
+        "Manizales": 0.368,
+        "Medellin": 0.554,
+        "Mocoa": 0.524,
+        "Pasto": 0.823,
+        "Pereira": 0.51,
+        "Villavicencio": 0.332
+      }
+    },
+    {
+      "scenario": "antecedent-heavy (0.25/0.45/0.20/0.10)",
+      "changed": 3,
+      "high": 1,
+      "medium": 4,
+      "low": 5,
+      "top": "Pasto",
+      "top_score": 0.704,
+      "scores": {
+        "Bogota": 0.276,
+        "Bucaramanga": 0.223,
+        "Cali": 0.276,
+        "Ibague": 0.522,
+        "Manizales": 0.387,
+        "Medellin": 0.6,
+        "Mocoa": 0.447,
+        "Pasto": 0.704,
+        "Pereira": 0.466,
+        "Villavicencio": 0.279
+      }
+    },
+    {
+      "scenario": "LHASA-heavy (0.30/0.30/0.30/0.10)",
+      "changed": 1,
+      "high": 0,
+      "medium": 2,
+      "low": 8,
+      "top": "Pasto",
+      "top_score": 0.603,
+      "scores": {
+        "Bogota": 0.215,
+        "Bucaramanga": 0.194,
+        "Cali": 0.235,
+        "Ibague": 0.387,
+        "Manizales": 0.329,
+        "Medellin": 0.466,
+        "Mocoa": 0.342,
+        "Pasto": 0.603,
+        "Pereira": 0.35,
+        "Villavicencio": 0.203
+      }
+    },
+    {
+      "scenario": "24 h reference 50 mm",
+      "changed": 4,
+      "high": 1,
+      "medium": 5,
+      "low": 4,
+      "top": "Pasto",
+      "top_score": 0.782,
+      "scores": {
+        "Bogota": 0.238,
+        "Bucaramanga": 0.223,
+        "Cali": 0.267,
+        "Ibague": 0.497,
+        "Manizales": 0.407,
+        "Medellin": 0.529,
+        "Mocoa": 0.435,
+        "Pasto": 0.782,
+        "Pereira": 0.431,
+        "Villavicencio": 0.254
+      }
+    },
+    {
+      "scenario": "24 h reference 100 mm",
+      "changed": 0,
+      "high": 0,
+      "medium": 3,
+      "low": 7,
+      "top": "Pasto",
+      "top_score": 0.612,
+      "scores": {
+        "Bogota": 0.234,
+        "Bucaramanga": 0.202,
+        "Cali": 0.242,
+        "Ibague": 0.425,
+        "Manizales": 0.341,
+        "Medellin": 0.501,
+        "Mocoa": 0.37,
+        "Pasto": 0.612,
+        "Pereira": 0.384,
+        "Villavicencio": 0.225
+      }
+    },
+    {
+      "scenario": "thresholds 0.35/0.60",
+      "changed": 4,
+      "high": 1,
+      "medium": 5,
+      "low": 4,
+      "top": "Pasto",
+      "top_score": 0.669,
+      "scores": {
+        "Bogota": 0.235,
+        "Bucaramanga": 0.209,
+        "Cali": 0.25,
+        "Ibague": 0.449,
+        "Manizales": 0.363,
+        "Medellin": 0.511,
+        "Mocoa": 0.392,
+        "Pasto": 0.669,
+        "Pereira": 0.4,
+        "Villavicencio": 0.235
+      }
+    },
+    {
+      "scenario": "thresholds 0.45/0.75",
+      "changed": 1,
+      "high": 0,
+      "medium": 2,
+      "low": 8,
+      "top": "Pasto",
+      "top_score": 0.669,
+      "scores": {
+        "Bogota": 0.235,
+        "Bucaramanga": 0.209,
+        "Cali": 0.25,
+        "Ibague": 0.449,
+        "Manizales": 0.363,
+        "Medellin": 0.511,
+        "Mocoa": 0.392,
+        "Pasto": 0.669,
+        "Pereira": 0.4,
+        "Villavicencio": 0.235
+      }
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+% IEEE conference paper. Compile from this folder: pdflatex Paper_IEEE_Team7.tex (twice).
+% Numbers come from ../numbers.tex (python final_delivery/build_numbers.py from the repository root).
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, graphicx, booktabs, url, xcolor}
+\usepackage{cite}
+\graphicspath{{../../docs/final/}{../../workshop_4/img/}}
+\input{../numbers.tex}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+\title{A Medallion Data Platform for Rainfall-Triggered\\ Landslide Monitoring in the Colombian Andes}
+
+\author{\IEEEauthorblockN{Samuel Alberto Leal Saenz}
+\IEEEauthorblockA{\textit{Computer \& Systems Engineering}\\
+\textit{Universidad Distrital Francisco José de Caldas}\\
+Bogotá, Colombia\\
+Code 20231020072}
+\and
+\IEEEauthorblockN{Cristian Andres Gamez Nuñez}
+\IEEEauthorblockA{\textit{Computer \& Systems Engineering}\\
+\textit{Universidad Distrital Francisco José de Caldas}\\
+Bogotá, Colombia\\
+Code 20231020100}
+\and
+\IEEEauthorblockN{Sara Nicolle Martinez Moreno}
+\IEEEauthorblockA{\textit{Computer \& Systems Engineering}\\
+\textit{Universidad Distrital Francisco José de Caldas}\\
+Bogotá, Colombia\\
+Code 20231020116}}
+
+\maketitle
+
+\begin{abstract}
+Rain triggers most fatal landslides in Colombia, but the data an emergency analyst needs is spread over a weather forecast API, a reanalysis archive, a satellite nowcast portal and a historical event catalogue. We present an open, reproducible platform that integrates these four sources with a medallion architecture: Apache Airflow in Docker ingests raw payloads (Bronze), pandas produces typed and flagged Parquet without imputing invented values (Silver), and PySpark computes data-governance indicators and analytical aggregations (Gold). Two Plotly Dash applications read only the Gold layer, one for data-quality monitoring and one for plain-language risk communication. A transparent Landslide Risk Indicator (LRI) combines 24-hour rain, 5-day rain relative to the monthly historical 90th percentile, the NASA LHASA hazard and the local landslide history. In the final end-to-end run, \silverRows{} Silver records produced \nMedium{} MEDIUM and \nLow{} LOW monitoring points, led by \topCity{} (score \topScore). A back-test on the \btN{} catalogued landslides that overlap the reanalysis window classified \btMedHigh\% of them as MEDIUM or HIGH, against \btDaysMedHigh\% of ordinary days. It also identified the indicator's blind spot: localized convective storms, such as the one behind the 2017 Mocoa disaster.
+\end{abstract}
+
+\begin{IEEEkeywords}
+landslides, rainfall thresholds, data engineering, medallion architecture, Apache Airflow, PySpark, data quality, dashboards
+\end{IEEEkeywords}
+
+\section{Introduction}
+The three Andean cordilleras of Colombia combine steep slopes, deeply weathered soils and two rainy seasons per year. Infiltrating rain raises pore-water pressure and reduces the effective stress that holds a slope, which makes rainfall the dominant landslide trigger in the country~\cite{caine}. The 2017 Mocoa debris flow, with 329 deaths, is the best-known recent example.
+
+The information needed to decide where to issue a landslide watch exists, but it is fragmented. Forecasts come from numerical weather models through REST APIs, historical rainfall from reanalysis archives, satellite hazard nowcasts from NASA's LHASA system~\cite{lhasa}, and past events from the NASA Global Landslide Catalog (GLC)~\cite{glc1,glc2}. Each source has its own format, cadence, time zone and quality problems.
+
+This paper describes a data platform, built as a course project, that integrates the four sources for ten Andean cities and answers two questions for an analyst of the national disaster risk management unit (UNGRD): \emph{where should we watch now?} and \emph{is the current rain unusual for the season?} Our contributions are: (i) a reproducible Airflow/PySpark medallion pipeline with explicit lineage, idempotency and data-governance KPIs; (ii) a catalogue of real data-quality issues in these public sources and how to handle them without inventing data; and (iii) a parameterised risk indicator with a back-test and a sensitivity analysis that state its limits.
+
+\section{Related Work}
+Empirical rainfall thresholds relate the intensity and duration of rain to landslide initiation; Caine~\cite{caine} proposed the first global intensity--duration curve, and Guzzetti \textit{et al.}~\cite{guzzetti} updated it with thousands of events and showed that thresholds are strongly regional. At the global scale, NASA's LHASA combines satellite precipitation with a static susceptibility map to issue daily nowcasts for situational awareness~\cite{lhasa, lhasa2}. Both lines need trustworthy, well-documented rainfall and event data, which is a data-engineering problem as much as a geotechnical one. On the engineering side, the lakehouse pattern~\cite{lakehouse} stores raw and refined data as open files in layers (often called Bronze, Silver and Gold) and computes analytics with engines such as Apache Spark~\cite{spark}. Our work applies this pattern to landslide monitoring at city scale and adds explicit data-governance indicators, so that every number shown to the analyst can be traced and audited.
+
+\section{Data Sources}
+Table~\ref{tab:src} summarises the sources. The forecast API is polled hourly for 10 points and returns 120 hourly values per point (two past and three forecast days). The ERA5 reanalysis~\cite{era5}, served by Open-Meteo~\cite{om}, provides daily rainfall for 2016--2025 at the same points. LHASA has no API: the pipeline scrapes the HTML listing of the nowcast portal and reads a window of the newest GeoTIFF with HTTP range requests. The GLC is a static CSV that redirects to a pre-signed S3 URL. All sources are open (CC~BY~4.0 or NASA open data) and need no credentials.
+
+\begin{table}[t]
+\caption{Sources integrated by the platform}\label{tab:src}
+\centering\footnotesize
+\begin{tabular}{@{}p{1.55cm}p{1.55cm}p{1.7cm}p{1.65cm}@{}}
+\toprule
+\textbf{Source} & \textbf{Access} & \textbf{Content} & \textbf{Silver rows} \\
+\midrule
+Open-Meteo forecast & REST JSON, hourly & mm/h, soil moisture & \rowsRain{} \\
+ERA5 (Open-Meteo) & REST JSON, backfill & mm/day 2016--2025 & \rowsEra{} \\
+NASA LHASA & Scraping + GeoTIFF & hazard 0--1 & \rowsLhasa{} \\
+NASA GLC & CSV (S3) & events 2007--2017 & \rowsGlc{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Architecture}
+The platform runs with Docker Compose: PostgreSQL holds Airflow metadata, and Airflow~2.9.2 (LocalExecutor) runs four DAGs over three data-lake folders (Fig.~\ref{fig:arch}).
+\begin{itemize}
+\item \textbf{Bronze.} An hourly DAG extracts the forecast, scrapes LHASA and loads the GLC; a manual DAG backfills ERA5 by year. Each payload is stored unchanged with metadata (query time, HTTP status, SHA-256). A payload identical to the previous one is skipped, and a flag file signals new data.
+\item \textbf{Silver.} A \texttt{FileSensor} waits for the flag. Each unprocessed Bronze file (tracked in a manifest) is typed, converted to UTC with microsecond precision, cleaned and flagged, then written atomically as one Parquet file per topic and run, with its Bronze lineage in the metadata.
+\item \textbf{Gold.} A PySpark job~\cite{spark} reads every Silver folder and writes two long-format Parquet tables: \texttt{governance} (\govRows{} KPI records with thresholds and status) and \texttt{storytelling} (\storyRows{} rows for the functional dashboard).
+\item \textbf{Presentation.} Two Dash applications load the newest Gold file with \texttt{pd.read\_parquet}.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{architecture_final.png}
+\caption{Architecture: external sources, Airflow DAGs and data-lake layers in Docker, and Dash applications that read only Gold.}\label{fig:arch}
+\end{figure*}
+
+\section{Data Quality and Integration}
+\subsection{Policy}
+Silver never invents a value. Missing values remain null and are flagged, physically impossible values (e.g.\ precipitation outside 0--300~mm/h) are rejected and counted, and statistical extremes are flagged with per-station IQR and Z-score rules on wet hours but never removed, because extreme rain is exactly what the platform monitors.
+
+\subsection{Issues found}
+Table~\ref{tab:dq} lists representative issues. Several surfaced only when real files reached Spark or the dashboards. One example: Spark converted UTC timestamps to the machine time zone (UTC$-5$) when collecting values to Python, which shifted every label by five hours until all formatting was moved inside Spark.
+
+\begin{table}[t]
+\caption{Representative data-quality issues and handling}\label{tab:dq}
+\centering\footnotesize
+\begin{tabular}{@{}p{2.55cm}p{2.25cm}p{2.3cm}@{}}
+\toprule
+\textbf{Issue} & \textbf{Evidence} & \textbf{Handling} \\
+\midrule
+GLC country empty & Mocoa 2017 unlabelled & Bounding box; flag \\
+GLC time unknown & 64\% at 00:00 & Flag; daily resolution \\
+Forecast revisions & 89\% repeated station-hours & Latest poll wins \\
+ERA5 anomalies & 2 station-years $>2\times$ median & Excluded from P90 \\
+Mixed Silver schemas & Spark read failure & One folder per topic \\
+Time-zone shift & Labels 5~h off & Format in Spark (UTC) \\
+LHASA read failure & Listing only & Coverage KPI (\lhasaCov\%) \\
+Polling gaps & \ingComp\% compliance & Compliance KPI \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Duplicates deserve a note. Each forecast poll repeats the previous two days because the provider revises them; in our first workshop, the value for Pereira at 01:00~UTC changed from 1.3 to 0.4~mm between two polls. A strictly increasing watermark would discard those corrections. The pipeline therefore keeps every poll in Silver, with its lineage, and the Gold layer keeps the most recent poll for each station-hour using a window function. Idempotency is enforced at three points: unchanged payloads are skipped in Bronze, a manifest prevents reprocessing in Silver, and at most one Silver run is active at a time.
+
+\subsection{Integration rule}
+The sources share no key. Forecast and ERA5 are requested at the same 10 coordinates. GLC events are assigned to the nearest point within 30~km (haversine), which yields \btNear{} events. LHASA is summarised by the 90th percentile of the valid pixels around each point, because urban valley floors are masked in its susceptibility layer. GLC local times are converted to UTC.
+
+\section{Landslide Risk Indicator}
+For point $c$ at the latest poll $t$:
+\begin{multline}
+S = 0.35\min\!\Big(1,\tfrac{P_{24h}}{75}\Big) + 0.35\min\!\Big(1,\tfrac{P_{5d}}{P^{90}_{5d}(c,m)}\Big)\\ + 0.20\,H_{\text{LHASA}} + 0.10\min\!\Big(1,\tfrac{D_{30}}{5}\Big)
+\end{multline}
+where $P_{24h}$ and $P_{5d}$ are the 24-hour and 5-day rain (mm) of the poll, $P^{90}_{5d}(c,m)$ is the ERA5 90th percentile of 5-day rain for the same point and month, $H_{\text{LHASA}}$ is the nowcast hazard, and $D_{30}$ is the number of GLC events within 30~km. Levels are LOW ($S<0.40$), MEDIUM ($<0.70$) and HIGH. Normalising antecedent rain by the local monthly percentile makes the term comparable between wet places (e.g.\ Manizales) and dry ones (e.g.\ Bogotá).
+
+\section{Results}
+\subsection{Current situation}
+The final end-to-end run was executed in Docker (Gold at \goldTime{} UTC). No point was HIGH. \topCity{} led with $S=\topScore$: \topPant~mm in five days, \topRatio\% of its December P90, and \topEvents{} past events within 30~km. Medellín and Ibagué were MEDIUM. The storytelling dashboard (Fig.~\ref{fig:story}) states this in one sentence: ``\emph{\plainSummary}''
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth, trim=0 4420 0 0, clip]{storytelling_dashboard.jpg}
+\caption{Top of the risk monitor (port 8051): plain-language summary, alert distribution and map.}\label{fig:story}
+\end{figure}
+
+\subsection{Back-test}
+Only \btN{} GLC events within 30~km of a point overlap the ERA5 window (2016--2017). Without the LHASA term, which has no archive, the indicator would have rated \btMedHigh\% of them MEDIUM or HIGH (\btFatalMedHigh\% of the \btNFatal{} fatal ones), against \btDaysMedHigh\% of all days. \btShareEv\% of them had 5-day rain above the monthly P90, against \btShareDays\% of days (Fig.~\ref{fig:bt}). The miss is Mocoa 2017: ERA5 shows \btMocoaPant~mm in five days against a P90 of \btMocoaPninety~mm. The disaster followed a few hours of local convective rain that a 31~km reanalysis cell averages out.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_backtest.png}
+\caption{Event-day percentile of the indicator's rainfall part among all ERA5 days of the matched point.}\label{fig:bt}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_sensitivity.png}
+\caption{Indicator score of each city under alternative weights, 24-hour references and thresholds (black: baseline); shaded bands are MEDIUM and HIGH.}\label{fig:sens}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth, trim=0 3000 0 0, clip]{governance_dashboard.jpg}
+\caption{Top of the governance observatory (port 8050): KPI cards, null rate per field by threshold status, and records per ingestion hour.}\label{fig:gov}
+\end{figure}
+
+\subsection{Sensitivity and data governance}
+Across \sensScenarios{} alternative weightings, 24-hour references and thresholds (Fig.~\ref{fig:sens}), at most \sensMaxChanged{} of 10 points changed level and \topCity{} stayed first (score \sensTopMin--\sensTopMax). The ranking is therefore robust, while the class thresholds need calibration. The governance observatory (Fig.~\ref{fig:gov}) shows a mean null rate of \nullMean\% in the fields in use, duplicates reduced from \dupMean\% to 0\%, schema compliance of \schemaMean\%, and \alerts{} real alerts: polling gaps, stale LHASA data and two anomalous ERA5 station-years. Two Gold runs over the same Silver gave identical outputs, apart from the run-time freshness KPI.
+
+\section{Discussion and Limitations}
+The platform's main value is traceability. Every number in the dashboards and in this paper is computed from versioned files, and every quality decision is visible as a flag or a KPI. Its main limits come from the data. Ten points and a 31~km reanalysis cannot resolve storms of 1--3~km, the 10-year baseline misses earlier extremes such as La Niña 2010--2011, the GLC ends in 2017 (so validation events are few), and LHASA reads can fail. The indicator ranks places for attention; it does not predict slope failure.
+
+\section{Conclusion and Future Work}
+We built an end-to-end, reproducible pipeline that turns four heterogeneous public sources into a governed Gold layer and two dashboards for engineers and emergency analysts. The risk indicator behaves sensibly on the few historical events available and fails exactly where coarse rainfall data is expected to fail. Future work: a 0.25$^\circ$ grid, satellite or radar rainfall for convective storms, calibration with a national inventory, automated bulletins, and an always-on deployment to remove polling gaps.
+
+\section*{Acknowledgment}
+We thank Prof.\ Carlos Andrés Sierra for guiding the four workshops, and the providers of Open-Meteo, ERA5 (Copernicus/ECMWF) and NASA GLC/LHASA for open data. Code and data: \url{https://github.com/saritxm/landslide-monitoring-colombia} (tag \texttt{v1.0-final}).
+
+\begin{thebibliography}{00}
+\bibitem{caine} N. Caine, ``The rainfall intensity-duration control of shallow landslides and debris flows,'' \textit{Geografiska Annaler A}, vol. 62, pp. 23--27, 1980.
+\bibitem{lhasa} T. A. Stanley and D. B. Kirschbaum, ``A heuristic approach to global landslide susceptibility mapping,'' \textit{Natural Hazards}, vol. 87, pp. 145--164, 2017.
+\bibitem{glc1} D. B. Kirschbaum, R. Adler, Y. Hong, S. Hill, and A. Lerner-Lam, ``A global landslide catalog for hazard applications: method, results, and limitations,'' \textit{Natural Hazards}, vol. 52, pp. 561--575, 2010.
+\bibitem{glc2} D. B. Kirschbaum, T. Stanley, and Y. Zhou, ``Spatial and temporal analysis of a global landslide catalog,'' \textit{Geomorphology}, vol. 249, pp. 4--15, 2015.
+\bibitem{era5} H. Hersbach \textit{et al.}, ``The ERA5 global reanalysis,'' \textit{Q. J. R. Meteorol. Soc.}, vol. 146, pp. 1999--2049, 2020.
+\bibitem{om} P. Zippenfenig, ``Open-Meteo.com Weather API,'' Zenodo, 2023. [Online]. Available: https://open-meteo.com/
+\bibitem{guzzetti} F. Guzzetti, S. Peruccacci, M. Rossi, and C. P. Stark, ``The rainfall intensity-duration control of shallow landslides and debris flows: an update,'' \textit{Landslides}, vol. 5, pp. 3--17, 2008.
+\bibitem{lhasa2} D. Kirschbaum and T. Stanley, ``Satellite-based assessment of rainfall-triggered landslide hazard for situational awareness,'' \textit{Earth's Future}, vol. 6, pp. 505--523, 2018.
+\bibitem{lakehouse} M. Armbrust, A. Ghodsi, R. Xin, and M. Zaharia, ``Lakehouse: a new generation of open platforms that unify data warehousing and advanced analytics,'' in \textit{Proc. CIDR}, 2021.
+\bibitem{spark} M. Zaharia \textit{et al.}, ``Apache Spark: a unified engine for big data processing,'' \textit{Commun. ACM}, vol. 59, no. 11, pp. 56--65, 2016.
+\end{thebibliography}
+\end{document}

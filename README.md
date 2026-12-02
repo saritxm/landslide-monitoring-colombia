@@ -88,7 +88,7 @@ datalake_gold/governance_*.parquet   datalake_gold/storytelling_*.parquet
 │   ├── 02_silver_layer_exploration.ipynb      # Workshop #2 Silver Parquet exploration
 │   ├── 03_data_quality_findings.ipynb         # Workshop #3 data-quality audit
 │   └── 04_gold_preview.ipynb                  # Workshop #3 Gold Parquet preview
-├── scripts/                                   # Helper & migration scripts
+├── scripts/                                   # Helpers: indicator_evaluation.py, build_data_dictionary.py, ...
 ├── src/
 │   ├── sources/                               # Open-Meteo client, NASA LHASA scraper, GLC loader
 │   ├── preprocessing/                         # Cleaning, NLP normalizer, outliers, Parquet writer
@@ -100,10 +100,38 @@ datalake_gold/governance_*.parquet   datalake_gold/storytelling_*.parquet
 ├── workshop_2/                                # Workshop #2 deliverables (report PDF & screenshots)
 ├── workshop_3/                                # Workshop #3 deliverables (LaTeX report & figures)
 ├── workshop_4/                                # Workshop #4 deliverables (report PDF & screenshots)
+├── final_delivery/                            # Final project: report, IEEE paper, poster, slides (+ sources)
+├── docs/                                      # W1 report, data dictionary, final figures & indicator evaluation
 ├── docker-compose.yml                         # Airflow + PostgreSQL containerized stack
 ├── Dockerfile                                 # Custom Airflow 2.9.2 + OpenJDK 17 + PySpark 3.5.1 image
 └── requirements.txt                           # Python dependencies (pipeline + Dash/Plotly)
 ```
+
+---
+
+## Final Delivery (tag `v1.0-final`)
+
+| Deliverable | File |
+| :--- | :--- |
+| Final report (PDF) | `final_delivery/Final_Report_Team7.pdf` (LaTeX source in `final_delivery/report/`) |
+| IEEE paper (PDF, LaTeX) | `final_delivery/Paper_IEEE_Team7.pdf` (source in `final_delivery/paper/`) |
+| Poster (PowerPoint, A0) | `final_delivery/Poster_Team7.pptx` (+ PDF) |
+| Presentation slides | `final_delivery/Final_Presentation_Team7.pptx` (+ PDF) |
+| Data dictionary | `docs/data_dictionary.md` (generated from the Parquet schemas) |
+
+Every number in the report, paper, poster and slides is read from `final_delivery/numbers.tex`, generated from the Gold files and the indicator evaluation:
+
+```bash
+python scripts/indicator_evaluation.py   # back-test vs. NASA GLC events + sensitivity -> docs/final/
+python scripts/build_data_dictionary.py  # docs/data_dictionary.md
+python final_delivery/build_numbers.py   # final_delivery/numbers.tex
+```
+
+### Landslide Risk Indicator
+
+`S = 0.35·min(1, P24h/75 mm) + 0.35·min(1, P5d/P90_5d(month)) + 0.20·H_LHASA + 0.10·min(1, D30km/5)`;
+LOW < 0.40 ≤ MEDIUM < 0.70 ≤ HIGH. Parameters are constants at the top of `src/gold/transformations.py`.
+It ranks places for attention; it is not a slope-failure prediction (see the limitations in the final report).
 
 ---
 
@@ -165,10 +193,16 @@ python dashboard/storytelling_app.py
 
 ---
 
+## Historical Load and Incremental Runs (summary)
+
+- **Historical:** trigger `bronze_historical_backfill_dag` with `start_year=2016`, `end_year=2025` (years already in Bronze are skipped; `force_overwrite` re-downloads). The GLC catalogue is loaded by `bronze_ingestion_dag` and reloaded only if its ETag changes.
+- **Incremental:** `bronze_ingestion_dag` runs `@hourly`; each new Bronze file writes `_READY.flag`, the `FileSensor` of `silver_processing_dag` picks it up (one Silver run at a time), and `gold_processing_dag` runs daily at 00:30 UTC or on demand.
+- **Idempotency:** unchanged payloads are skipped (SHA-256), the Silver manifest prevents reprocessing, and Gold keeps the latest forecast poll per station-hour.
+
 ## Automated Tests
 
 ```bash
-pytest tests/ -v
+pytest tests/ -v   # 20 offline tests with recorded fixtures (no live API calls)
 ```
 
 ## Data Attribution

@@ -1,0 +1,28 @@
+// Final architecture (Workshop #4 / final delivery). Render: dot -Tpng -Gdpi=220 architecture_final.dot -o architecture_final.png
+digraph G {
+  rankdir=LR; splines=spline; nodesep=0.25; ranksep=0.45;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, penwidth=1.2, margin="0.12,0.06"];
+  edge [color="#475569", penwidth=1.1, arrowsize=0.7, fontname="Helvetica", fontsize=8];
+
+  subgraph cluster_src { label="External sources"; fontname="Helvetica-Bold"; fontsize=10; color="#94A3B8"; style="rounded";
+    om  [label="Open-Meteo Forecast\nREST API (hourly)", fillcolor="#DCEBF7", color="#0072B2"];
+    era [label="Open-Meteo ERA5 archive\nREST API (2016-2025)", fillcolor="#DCEBF7", color="#0072B2"];
+    lh  [label="NASA LHASA portal\nHTML scraping + GeoTIFF window", fillcolor="#F6E3EE", color="#CC79A7"];
+    glc [label="NASA Global Landslide\nCatalog (CSV)", fillcolor="#FBEBD3", color="#E69F00"];
+  }
+  subgraph cluster_af { label="Docker Compose · Apache Airflow 2.9.2 (LocalExecutor, PostgreSQL metadata)"; fontname="Helvetica-Bold"; fontsize=10; color="#94A3B8"; style="rounded";
+    bdag [label="bronze_ingestion_dag @hourly\nbronze_historical_backfill_dag", fillcolor="#FFFFFF", color="#334155"];
+    bronze [label="datalake_bronze/\nraw JSON + _READY.flag", fillcolor="#F3E1CF", color="#8B5A2B"];
+    sdag [label="silver_processing_dag\nFileSensor → pandas/PyArrow", fillcolor="#FFFFFF", color="#334155"];
+    silver [label="datalake_silver/<topic>/\ntyped Parquet + lineage", fillcolor="#E2E8F0", color="#475569"];
+    gdag [label="gold_processing_dag\nPySpark local[*]", fillcolor="#FFFFFF", color="#334155"];
+    gold [label="datalake_gold/\ngovernance_*.parquet\nstorytelling_*.parquet", fillcolor="#FFF4CC", color="#B8860B"];
+  }
+  subgraph cluster_dash { label="Plotly Dash (reads Gold only)"; fontname="Helvetica-Bold"; fontsize=10; color="#94A3B8"; style="rounded";
+    gov [label="Governance observatory\nlocalhost:8050 (US-06)", fillcolor="#D9F2EA", color="#009E73"];
+    story [label="Landslide risk monitor\nlocalhost:8051 (US-01..04)", fillcolor="#D9F2EA", color="#009E73"];
+  }
+  om -> bdag; era -> bdag; lh -> bdag; glc -> bdag;
+  bdag -> bronze -> sdag -> silver -> gdag -> gold;
+  gold -> gov; gold -> story;
+}
