@@ -1,4 +1,5 @@
-// Builds Poster_Team7.pptx (A0 portrait, 33.11 x 46.81 in). Numbers from ../numbers.tex.
+// Builds Poster_Team7.pptx (A0 portrait, 33.11 x 46.81 in) on a strict row grid:
+// numbered sections in reading order, equal cards per row, aligned edges. Numbers from ../numbers.tex.
 // Usage (from this folder): PPTX_SKILL=<pptx skill dir> node build_poster.js
 const fs = require("fs");
 const path = require("path");
@@ -28,126 +29,136 @@ const C = pres.SchemeColor;
 const s = pres.addSlide();
 s.background = { color: "FFFFFF" };
 
-const T = (text, opt) => s.addText(text, { isTextBox: true, fontFace: "Calibri", fontSize: 26, color: C.text1, margin: 0, valign: "top", ...opt });
-const card = (x, y, w, h, fill = H.lt2) => s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, fill: { color: fill }, line: { color: fill }, rectRadius: 0.35 });
-const head = (x, y, w, text, col = H.dk1) => {
-  s.addShape(pres.shapes.OVAL, { x, y: y + 0.12, w: 0.7, h: 0.7, fill: { color: col }, line: { color: col } });
-  T(text, { x: x + 1.0, y, w: w - 1.0, h: 0.95, fontSize: 44, bold: true, fontFace: "Cambria", valign: "middle" });
-};
+// ---------------------------------------------------------------- grid
+const M = 1.0, GAP = 0.7, W = 33.11 - 2 * M, PAD = 0.55;
+const col3 = (i) => ({ x: M + i * ((W - 2 * GAP) / 3 + GAP), w: (W - 2 * GAP) / 3 });
+const BODY = 26, MUTED = "475569";
+
+const T = (text, opt) => s.addText(text, { isTextBox: true, fontFace: "Calibri", fontSize: BODY, color: C.text1, margin: 0, valign: "top", ...opt });
 const size = (f) => execSync(`python3 -c "from PIL import Image;im=Image.open('${f}');print(im.width,im.height)"`).toString().trim().split(" ").map(Number);
-const pic = (f, x, y, maxW, maxH) => { const [pw, ph] = size(f); const k = Math.min(maxW / pw, maxH / ph); s.addImage({ path: f, x, y, w: pw * k, h: ph * k }); return ph * k; };
-const stat = (x, y, w, big, small, col) => {
-  T(big, { x, y, w, h: 1.4, fontSize: 64, bold: true, fontFace: "Cambria", color: col });
-  T(small, { x, y: y + 1.45, w, h: 1.2, fontSize: 24, color: "334155" });
+const pic = (f, x, y, maxW, maxH, center = true) => {
+  const [pw, ph] = size(f); const k = Math.min(maxW / pw, maxH / ph);
+  const w = pw * k, h = ph * k;
+  s.addImage({ path: f, x: center ? x + (maxW - w) / 2 : x, y, w, h });
+  return h;
 };
+// A section card: tinted rounded box, numbered badge and title; returns the content box
+const section = (n, title, x, y, w, h, col = H.dk1) => {
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, fill: { color: H.lt2 }, line: { color: H.lt2 }, rectRadius: 0.3 });
+  s.addShape(pres.shapes.OVAL, { x: x + PAD, y: y + PAD, w: 0.95, h: 0.95, fill: { color: col }, line: { color: col } });
+  T(String(n), { x: x + PAD, y: y + PAD, w: 0.95, h: 0.95, fontSize: 30, bold: true, color: "FFFFFF", align: "center", valign: "middle" });
+  T(title, { x: x + PAD + 1.25, y: y + PAD, w: w - 2 * PAD - 1.25, h: 0.95, fontSize: 40, bold: true, fontFace: "Cambria", valign: "middle" });
+  return { x: x + PAD, y: y + PAD + 1.35, w: w - 2 * PAD, h: h - 2 * PAD - 1.35 };
+};
+const stat = (x, y, w, big, small, col) => {
+  T(big, { x, y, w, h: 1.3, fontSize: 60, bold: true, fontFace: "Cambria", color: col });
+  T(small, { x, y: y + 1.35, w, h: 1.1, fontSize: 24, color: MUTED });
+};
+const bullets = (items, x, y, w, h, size = BODY) =>
+  T(items.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < items.length - 1 } })), { x, y, w, h, fontSize: size, paraSpaceAfter: 14 });
 
-// Header
-s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 33.11, h: 6.4, fill: { color: H.dk1 }, line: { color: H.dk1 } });
-[H.accent3, H.accent1, H.accent2].forEach((c, i) => s.addShape(pres.shapes.OVAL, { x: 1.0 + i * 1.1, y: 0.9, w: 0.8, h: 0.8, fill: { color: c }, line: { color: c } }));
-T("Landslide Monitoring and Risk — Colombia", { x: 1.0, y: 1.9, w: 31.1, h: 1.6, fontSize: 96, bold: true, fontFace: "Cambria", color: "FFFFFF" });
-T("A medallion data platform that compares current rainfall with ten years of history to support landslide watch decisions in the Colombian Andes",
-  { x: 1.0, y: 3.55, w: 31.1, h: 1.0, fontSize: 36, color: "CADCFC" });
-T("Samuel Alberto Leal Saenz · Cristian Andres Gamez Nuñez · Sara Nicolle Martinez Moreno — Team 7 · Data Analysis Programming 2026-I · Prof. Carlos Andrés Sierra · Universidad Distrital Francisco José de Caldas",
-  { x: 1.0, y: 4.75, w: 31.1, h: 1.2, fontSize: 28, color: "FFFFFF" });
+// ---------------------------------------------------------------- header
+s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 33.11, h: 6.0, fill: { color: H.dk1 }, line: { color: H.dk1 } });
+[H.accent3, H.accent1, H.accent2].forEach((c, i) => s.addShape(pres.shapes.OVAL, { x: M + i * 1.0, y: 0.8, w: 0.7, h: 0.7, fill: { color: c }, line: { color: c } }));
+T("Landslide Monitoring and Risk — Colombia", { x: M, y: 1.7, w: W, h: 1.5, fontSize: 96, bold: true, fontFace: "Cambria", color: "FFFFFF" });
+T("Comparing current rainfall with ten years of history to support landslide watch decisions in the Colombian Andes",
+  { x: M, y: 3.3, w: W, h: 0.8, fontSize: 36, color: "CADCFC" });
+T("Samuel Alberto Leal Saenz · Cristian Andres Gamez Nuñez · Sara Nicolle Martinez Moreno   |   Team 7 · Data Analysis Programming 2026-I · Prof. Carlos Andrés Sierra · Universidad Distrital Francisco José de Caldas",
+  { x: M, y: 4.4, w: W, h: 1.1, fontSize: 26, color: "FFFFFF" });
 
-// Architecture band
-const archH = pic(A("docs/final/architecture_final.png"), 1.0, 7.0, 31.1, 5.6);
-const y0 = 7.0 + archH + 0.8;
-const CW = 9.9, G = 0.7, X = [1.0, 1.0 + CW + G, 1.0 + 2 * (CW + G)];
-
-// ---------------- Column 1
-let y = y0;
-head(X[0], y, CW, "The question", H.accent2); y += 1.3;
-card(X[0], y, CW, 5.6);
-stat(X[0] + 0.5, y + 0.4, CW - 1.0, "329", "deaths in the Mocoa debris flow (2017), after a few hours of intense local rain", H.accent2);
+// ---------------------------------------------------------------- row A: 1 question · 2 sources · 3 quality policy
+let y = 6.6, h = 7.4;
+let b = section(1, "The question", col3(0).x, y, col3(0).w, h, H.accent2);
+stat(b.x, b.y, b.w, "329 deaths", "Mocoa debris flow, 2017, after a few hours of intense local rain", H.accent2);
 T("An analyst in the UNGRD national crisis room must decide where to issue a landslide watch now, and whether the current rain is unusual for the season.",
-  { x: X[0] + 0.5, y: y + 3.2, w: CW - 1.0, h: 2.3, fontSize: 26 });
-y += 6.3;
-head(X[0], y, CW, "Four open sources", H.accent4); y += 1.3;
-const src = [["Open-Meteo Forecast", "REST, hourly · " + N.rowsRain + " rows", H.accent4],
-             ["Open-Meteo ERA5", "REST backfill 2016–2025 · " + N.rowsEra + " rows", H.accent6],
-             ["NASA LHASA", "HTML scraping + GeoTIFF window · " + N.rowsLhasa + " rows", H.accent5],
-             ["NASA Global Landslide Catalog", "CSV (S3) 2007–2017 · " + N.rowsGlc + " events", H.accent1]];
-src.forEach(([n, d, c], i) => {
-  const yy = y + i * 1.55;
-  s.addShape(pres.shapes.OVAL, { x: X[0], y: yy + 0.15, w: 0.6, h: 0.6, fill: { color: c }, line: { color: c } });
-  T(n, { x: X[0] + 0.9, y: yy, w: CW - 0.9, h: 0.6, fontSize: 28, bold: true });
-  T(d, { x: X[0] + 0.9, y: yy + 0.65, w: CW - 0.9, h: 0.6, fontSize: 24, color: "475569" });
-});
-y += 6.5;
-head(X[0], y, CW, "Silver never invents a value", H.accent3); y += 1.3;
-T([
-  { text: "Missing → kept null + flagged (unknown deaths are not 0)", options: { bullet: true, breakLine: true } },
-  { text: "Impossible → rejected and counted (rain outside 0–300 mm/h)", options: { bullet: true, breakLine: true } },
-  { text: "Extreme → flagged, never removed (per-station IQR / Z-score)", options: { bullet: true, breakLine: true } },
-  { text: "Idempotent: SHA-256 skip, Silver manifest, latest forecast poll wins, one Silver run at a time", options: { bullet: true, breakLine: true } },
-  { text: "All times UTC; every row keeps its Bronze file (lineage)", options: { bullet: true } },
-], { x: X[0], y, w: CW, h: 7.0, fontSize: 26, paraSpaceAfter: 12 });
-y += 7.4;
-head(X[0], y, CW, "Issues we found", H.dk1); y += 1.3;
-T([
-  { text: "Mocoa 2017 has no country in the catalogue → filter by bounding box", options: { bullet: true, breakLine: true } },
-  { text: "89% of forecast rows repeat a station-hour; past hours are revised", options: { bullet: true, breakLine: true } },
-  { text: "Pereira 2016 ERA5 = 14,500 mm → excluded from the P90", options: { bullet: true, breakLine: true } },
-  { text: "Spark shifted labels by 5 h → all formatting in UTC inside Spark", options: { bullet: true, breakLine: true } },
-  { text: "LHASA raster read failed → coverage KPI (" + N.lhasaCov + "%) in ALERT", options: { bullet: true } },
-], { x: X[0], y, w: CW, h: 7.2, fontSize: 26, paraSpaceAfter: 12 });
+  { x: b.x, y: b.y + 2.8, w: b.w, h: 3.0 });
 
-// ---------------- Column 2
-y = y0;
-head(X[1], y, CW, "Landslide Risk Indicator", H.accent1); y += 1.3;
-card(X[1], y, CW, 6.9);
-const parts = [["0.35", "24 h rain / 75 mm"], ["0.35", "5-day rain / monthly P90 (ERA5)"], ["0.20", "NASA LHASA hazard (0–1)"], ["0.10", "landslides within 30 km / 5"]];
-parts.forEach(([wt, d], i) => {
-  T(wt, { x: X[1] + 0.5, y: y + 0.4 + i * 1.15, w: 2.0, h: 1.0, fontSize: 44, bold: true, fontFace: "Cambria", color: H.dk1 });
-  T(d, { x: X[1] + 2.6, y: y + 0.55 + i * 1.15, w: CW - 3.0, h: 0.9, fontSize: 26 });
+b = section(2, "Four open sources", col3(1).x, y, col3(1).w, h, H.accent4);
+[["Open-Meteo Forecast", "REST API, hourly · " + N.rowsRain + " rows", H.accent4],
+ ["Open-Meteo ERA5", "REST backfill 2016–2025 · " + N.rowsEra + " rows", H.accent6],
+ ["NASA LHASA", "Web scraping + GeoTIFF window", H.accent5],
+ ["NASA Landslide Catalog", "CSV 2007–2017 · " + N.rowsGlc + " events", H.accent1]].forEach(([n, d, c], i) => {
+  const yy = b.y + i * 1.25;
+  s.addShape(pres.shapes.OVAL, { x: b.x, y: yy + 0.12, w: 0.55, h: 0.55, fill: { color: c }, line: { color: c } });
+  T(n, { x: b.x + 0.85, y: yy, w: b.w - 0.85, h: 0.6, fontSize: 28, bold: true });
+  T(d, { x: b.x + 0.85, y: yy + 0.62, w: b.w - 0.85, h: 0.6, fontSize: 24, color: MUTED });
 });
-[["LOW < 0.40", H.accent3], ["MEDIUM", H.accent1], ["HIGH ≥ 0.70", H.accent2]].forEach(([l, c], i) => {
-  const w3 = (CW - 1.0 - 0.4) / 3;
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: X[1] + 0.5 + i * (w3 + 0.2), y: y + 5.3, w: w3, h: 1.1, fill: { color: c }, line: { color: c }, rectRadius: 0.2 });
-  T(l, { x: X[1] + 0.5 + i * (w3 + 0.2), y: y + 5.3, w: w3, h: 1.1, fontSize: 24, bold: true, color: "FFFFFF", align: "center", valign: "middle" });
+
+b = section(3, "Never invent a value", col3(2).x, y, col3(2).w, h, H.accent3);
+bullets(["Missing → kept null and flagged (unknown deaths are not 0)",
+         "Impossible → rejected and counted (rain outside 0–300 mm/h)",
+         "Extreme → flagged, never removed",
+         "Idempotent: unchanged payloads skipped, each file processed once, latest forecast poll wins"],
+        b.x, b.y, b.w, b.h);
+
+// ---------------------------------------------------------------- row B: 4 architecture (full width)
+y += h + GAP; h = 6.9;
+b = section(4, "Medallion pipeline: Airflow in Docker, Bronze JSON, Silver Parquet, Gold with PySpark, Dash", M, y, W, h, H.dk1);
+pic(A("docs/final/architecture_final.png"), b.x, b.y, b.w, b.h);
+
+// ---------------------------------------------------------------- row C: 5 what the analyst sees (2/3) · 6 indicator (1/3)
+y += h + GAP; h = 9.2;
+const wide = col3(0).w * 2 + GAP;
+b = section(5, "What the analyst sees now (dashboard, port 8051)", M, y, wide, h, H.accent3);
+const imgW = b.w * 0.58;
+pic(A("final_delivery/assets/story_top.jpg"), b.x, b.y, imgW, b.h, false);
+const rx = b.x + imgW + 0.6, rw = b.w - imgW - 0.6;
+stat(rx, b.y, rw / 2 - 0.2, N.topScore, N.topCity + ": highest score (MEDIUM); no city is HIGH", H.accent1);
+stat(rx + rw / 2 + 0.2, b.y, rw / 2 - 0.2, N.topRatio + "%", "of its December 5-day P90 (" + N.topPant + " mm)", H.accent4);
+T("“" + N.plainSummary.replace(/\\/g, "") + "”", { x: rx, y: b.y + 2.8, w: rw, h: b.h - 2.8, fontSize: 25, italic: true, color: "334155" });
+
+b = section(6, "Landslide Risk Indicator", col3(2).x, y, col3(2).w, h, H.accent1);
+[["0.35", "24 h rain ÷ 75 mm"], ["0.35", "5-day rain ÷ monthly P90"], ["0.20", "NASA LHASA hazard"], ["0.10", "landslides within 30 km ÷ 5"]].forEach(([wt, d], i) => {
+  T(wt, { x: b.x, y: b.y + i * 1.05, w: 1.9, h: 1.0, fontSize: 40, bold: true, fontFace: "Cambria" });
+  T(d, { x: b.x + 2.0, y: b.y + 0.12 + i * 1.05, w: b.w - 2.0, h: 0.9, fontSize: 26 });
 });
-y += 7.6;
-head(X[1], y, CW, "What the analyst sees now", H.accent3); y += 1.3;
-y += pic(A("final_delivery/assets/story_top.jpg"), X[1], y, CW, 7.0) + 0.5;
-T("“" + N.plainSummary.replace(/\\/g, "") + "”", { x: X[1], y, w: CW, h: 3.4, fontSize: 26, italic: true, color: "334155" });
-y += 3.7;
-stat(X[1], y, CW / 2 - 0.2, N.topCity + " " + N.topScore, "highest score (MEDIUM); no city HIGH", H.accent1);
-stat(X[1] + CW / 2 + 0.2, y, CW / 2 - 0.2, N.topRatio + "%", "of its December 5-day P90 (" + N.topPant + " mm)", H.accent4);
-y += 3.1;
-y += pic(A("final_delivery/assets/story_trend.jpg"), X[1], y, CW, 4.8) + 0.3;
-T("Risk of every city across " + N.nPolls + " forecast polls: " + N.topCity + " keeps rising.", { x: X[1], y, w: CW, h: 0.9, fontSize: 24, color: "475569" });
+const bw = (b.w - 0.4) / 3;
+[["LOW", "< 0.40", H.accent3], ["MEDIUM", "0.40–0.70", H.accent1], ["HIGH", "≥ 0.70", H.accent2]].forEach(([l, r, c], i) => {
+  const x = b.x + i * (bw + 0.2);
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: b.y + 4.35, w: bw, h: 1.5, fill: { color: c }, line: { color: c }, rectRadius: 0.2 });
+  T([{ text: l, options: { bold: true, breakLine: true } }, { text: r }], { x, y: b.y + 4.35, w: bw, h: 1.5, fontSize: 24, color: "FFFFFF", align: "center", valign: "middle" });
+});
+T("Each part is capped at 1; parameters live in src/gold/transformations.py.", { x: b.x, y: b.y + 6.05, w: b.w, h: 0.7, fontSize: 22, color: MUTED });
 
-// ---------------- Column 3
-y = y0;
-head(X[2], y, CW, "Data governance (port 8050)", H.dk1); y += 1.3;
-y += pic(A("final_delivery/assets/gov_top.jpg"), X[2], y, CW, 6.5) + 0.4;
-stat(X[2], y, CW / 3 - 0.2, N.nullMean + "%", "mean null rate, fields in use", H.accent3);
-stat(X[2] + CW / 3, y, CW / 3 - 0.2, "0%", "duplicates after Gold (" + N.dupMean + "% before)", H.dk1);
-stat(X[2] + 2 * CW / 3, y, CW / 3 - 0.2, N.alerts, "real alerts (gaps, stale LHASA)", H.accent2);
-y += 3.2;
-head(X[2], y, CW, "Back-test 2016–2017", H.accent2); y += 1.3;
-y += pic(A("docs/final/fig_backtest.png"), X[2], y, CW, 4.2) + 0.3;
-T(N.btMedHigh + "% of landslide days rated MEDIUM/HIGH vs " + N.btDaysMedHigh + "% of ordinary days (" + N.btN + " events). The miss is Mocoa 2017: a local convective storm that a 31 km reanalysis cell averages away.",
-  { x: X[2], y, w: CW, h: 2.8, fontSize: 25 });
-y += 3.1;
-head(X[2], y, CW, "Sensitivity", H.dk1); y += 1.3;
-y += pic(A("docs/final/fig_sensitivity.png"), X[2], y, CW, 4.6) + 0.3;
-T("Across " + N.sensScenarios + " alternative weightings, at most " + N.sensMaxChanged + " of 10 cities change level and " + N.topCity + " stays first: the ranking is robust, the thresholds need calibration.",
-  { x: X[2], y, w: CW, h: 2.2, fontSize: 25 });
-y += 2.5;
-card(X[2], y, CW, 46.81 - 2.4 - y, "FDF1D8");
-T("Takeaway", { x: X[2] + 0.5, y: y + 0.35, w: CW - 1.0, h: 0.8, fontSize: 32, bold: true, fontFace: "Cambria" });
-T("Four messy public sources become one traceable Gold layer. The indicator ranks places for attention; it is not a slope-failure prediction.",
-  { x: X[2] + 0.5, y: y + 1.2, w: CW - 1.0, h: 2.6, fontSize: 26 });
+// ---------------------------------------------------------------- row D: 7 governance · 8 back-test · 9 sensitivity
+y += h + GAP; h = 10.5;
+b = section(7, "Data governance (port 8050)", col3(0).x, y, col3(0).w, h, H.dk1);
+let used = pic(A("final_delivery/assets/gov_top.jpg"), b.x, b.y, b.w, 5.5);
+const sw = b.w / 3;
+stat(b.x, b.y + used + 0.4, sw - 0.15, N.nullMean + "%", "null rate, fields in use", H.accent3);
+stat(b.x + sw, b.y + used + 0.4, sw - 0.15, "0%", "duplicates after (" + N.dupMean + "% before)", H.dk1);
+stat(b.x + 2 * sw, b.y + used + 0.4, sw - 0.15, N.alerts, "real alerts (polling gaps, stale LHASA)", H.accent2);
 
-// Footer
+b = section(8, "Back-test 2016–2017", col3(1).x, y, col3(1).w, h, H.accent2);
+used = pic(A("docs/final/fig_backtest.png"), b.x, b.y, b.w, 4.2);
+T([{ text: N.btMedHigh + "% vs " + N.btDaysMedHigh + "%", options: { bold: true, color: H.accent3 } },
+   { text: " of landslide days vs. ordinary days rated MEDIUM or HIGH (" + N.btN + " events)." }],
+  { x: b.x, y: b.y + used + 0.4, w: b.w, h: 1.7 });
+T("Missed: Mocoa 2017, a local storm that a 31 km reanalysis cell averages away.", { x: b.x, y: b.y + used + 2.2, w: b.w, h: 1.7, color: H.accent2 });
+
+b = section(9, "Sensitivity", col3(2).x, y, col3(2).w, h, H.dk1);
+used = pic(A("docs/final/fig_sensitivity.png"), b.x, b.y, b.w, 4.6);
+T("Across " + N.sensScenarios + " alternative weightings, at most " + N.sensMaxChanged + " of 10 cities change level and " + N.topCity +
+  " stays first: the ranking is robust; the thresholds need calibration.", { x: b.x, y: b.y + used + 0.4, w: b.w, h: 2.4 });
+
+// ---------------------------------------------------------------- row E: conclusions (dark band)
+y += h + GAP; h = 2.3;
+s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: M, y, w: W, h, fill: { color: H.dk1 }, line: { color: H.dk1 }, rectRadius: 0.3 });
+[["Result", "Four messy public sources become one traceable Gold layer and two dashboards."],
+ ["Limit", "Ranks places for attention; it does not predict slope failure."],
+ ["Next", "0.25° grid, satellite/radar rain for convective storms, more events to calibrate."]].forEach(([k, v], i) => {
+  const c = col3(i);
+  T([{ text: k + "  ", options: { bold: true, color: [H.accent3, H.accent1, H.accent6][i] } }, { text: v, options: { color: "FFFFFF" } }],
+    { x: c.x + PAD, y: y + 0.4, w: c.w - 2 * PAD, h: h - 0.8, fontSize: 26, valign: "middle" });
+});
+
+// ---------------------------------------------------------------- footer
 T("github.com/saritxm/landslide-monitoring-colombia · tag v1.0-final · Data: Open-Meteo.com (CC BY 4.0), ERA5 (Copernicus/ECMWF), NASA GLC (Kirschbaum et al. 2010, 2015), NASA LHASA (Stanley & Kirschbaum 2017)",
-  { x: 1.0, y: 45.4, w: 31.1, h: 0.9, fontSize: 22, color: "64748B" });
+  { x: M, y: y + h + 0.25, w: W, h: 0.6, fontSize: 22, color: "64748B" });
 
 (async () => {
   const out = path.join(__dirname, "..", "Poster_Team7.pptx");
   await pres.writeFile({ fileName: out });
   await applyTheme(out, THEME);
-  console.log("wrote", out, "last y", y.toFixed(2));
+  console.log("wrote", out, "bottom", (y + h).toFixed(2));
 })();
