@@ -39,3 +39,6 @@ Workshop_2.txt
 # (Workshop_2/ removed: on Windows git ignores case, so it also hid the
 #  required workshop_2/ deliverables folder)
 technical_report_workshop1/*.tmp
+
+# Final delivery: only the PDFs are versioned (PowerPoint sources are rebuilt with the build_*.js scripts)
+final_delivery/*.pptx

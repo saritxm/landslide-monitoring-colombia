@@ -115,8 +115,8 @@ datalake_gold/governance_*.parquet   datalake_gold/storytelling_*.parquet
 | :--- | :--- |
 | Final report (PDF) | `final_delivery/Final_Report_Team7.pdf` (LaTeX source in `final_delivery/report/`) |
 | IEEE paper (PDF, LaTeX) | `final_delivery/Paper_IEEE_Team7.pdf` (source in `final_delivery/paper/`) |
-| Poster (PowerPoint, A0) | `final_delivery/Poster_Team7.pptx` (+ PDF) |
-| Presentation slides | `final_delivery/Final_Presentation_Team7.pptx` (+ PDF) |
+| Poster (A0, PDF) | `final_delivery/Poster_Team7.pdf` (built by `final_delivery/poster/build_poster.js`) |
+| Presentation slides (PDF) | `final_delivery/Final_Presentation_Team7.pdf` (built by `final_delivery/slides/build_slides.js`) |
 | Data dictionary | `docs/data_dictionary.md` (generated from the Parquet schemas) |
 
 Every number in the report, paper, poster and slides is read from `final_delivery/numbers.tex`, generated from the Gold files and the indicator evaluation:
